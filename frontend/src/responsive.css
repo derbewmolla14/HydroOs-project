@@ -185,3 +185,106 @@ button, a {
     padding-left: 8px;
   }
 }
+
+
+/*
+ * Critical mobile shell overrides.
+ * These rules intentionally use !important because Tailwind utility classes
+ * on AdminLayout (ml-[246px], w-[calc(...)], flex, etc.) otherwise win over
+ * the component stylesheet at the mobile breakpoint.
+ */
+@media (max-width: 800px) {
+  html, body, #root {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: hidden !important;
+  }
+
+  .admin-shell {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    overflow-x: clip !important;
+  }
+
+  .admin-sidebar {
+    position: fixed !important;
+    inset: 0 auto 0 0 !important;
+    width: min(86vw, 300px) !important;
+    max-width: 100vw !important;
+    height: 100dvh !important;
+    transform: translateX(-105%) !important;
+    z-index: 40 !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    transition: transform 220ms ease !important;
+  }
+
+  .admin-sidebar.mobile-open {
+    transform: translateX(0) !important;
+  }
+
+  .admin-sidebar .mobile-close {
+    display: grid !important;
+  }
+
+  .admin-content,
+  .sidebar-collapsed .admin-content {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin-left: 0 !important;
+  }
+
+  .admin-topbar {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .profile-copy {
+    display: none !important;
+  }
+
+  .mobile-overlay {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 35 !important;
+    display: block !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    border: 0 !important;
+    background: rgba(4, 38, 34, .52) !important;
+  }
+
+  .admin-main {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    overflow-x: clip !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .admin-topbar {
+    gap: 8px !important;
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+  }
+
+  .topbar-title {
+    min-width: 0 !important;
+    margin-left: 2px !important;
+    font-size: .9rem !important;
+  }
+
+  .topbar-actions {
+    min-width: 0 !important;
+    gap: 8px !important;
+  }
+
+  .profile-menu {
+    flex: 0 0 auto !important;
+  }
+}
