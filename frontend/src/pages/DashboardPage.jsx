@@ -85,6 +85,8 @@ export function DashboardPage() {
   const hasSoilAccess = !isOperator || enabledServices.includes("soil_moisture");
   const hasQualityAccess = !isOperator || enabledServices.includes("water_quality");
   const [overview, setOverview] = useState(null);
+  const [tinkercadReading, setTinkercadReading] = useState(null);
+  const [tinkercadStatus, setTinkercadStatus] = useState("connecting");
   const [history, setHistory] = useState({
     points: [],
     loading: true,
@@ -98,6 +100,20 @@ export function DashboardPage() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  async function loadTinkercadReading() {
+    try {
+      const { data } = await api.get("/water-level");
+      if (data && Number.isFinite(Number(data.waterPercent))) {
+        setTinkercadReading(data);
+        setTinkercadStatus("connected");
+      } else {
+        setTinkercadStatus("unavailable");
+      }
+    } catch {
+      setTinkercadStatus("unavailable");
+    }
+  }
 
   async function loadOverview() {
     if (isOperator && !subscriptionCurrent) {
@@ -223,6 +239,37 @@ export function DashboardPage() {
             <AlertCircle size={18} />
             {error}
           </div>
+        )}
+        {hasTankAccess && (
+          <section className="chart-card" aria-live="polite">
+            <div className="chart-heading">
+              <div>
+                <h3>Tinkercad live water level</h3>
+                <p>Simulation readings received by the HydroOS water-level API</p>
+              </div>
+              <span className={`connection-dot ${tinkercadStatus === "connected" ? "online" : "offline"}`} />
+            </div>
+            {tinkercadReading ? (
+              <>
+                <div className="stats-grid">
+                  <StatCard label="Water level" value={`${Number(tinkercadReading.waterLevelCm).toFixed(1)} cm`} detail="Latest simulation reading" icon={<Droplets size={20} />} tone="green" />
+                  <StatCard label="Water percentage" value={`${Number(tinkercadReading.waterPercent).toFixed(1)}%`} detail="Tank capacity estimate" icon={<Gauge size={20} />} tone="blue" />
+                  <StatCard label="Distance to water" value={`${Number(tinkercadReading.distanceCm).toFixed(1)} cm`} detail="Ultrasonic sensor distance" icon={<Radio size={20} />} tone="cyan" />
+                  <StatCard label="Sensor source" value={tinkercadReading.source || "Simulation"} detail={tinkercadReading.updatedAt ? new Date(tinkercadReading.updatedAt).toLocaleTimeString() : "Timestamp unavailable"} icon={<Activity size={20} />} tone="purple" />
+                </div>
+                <div className="mt-3 h-3 overflow-hidden rounded-full bg-[#e5efec]">
+                  <div className="h-full rounded-full bg-[#35b895] transition-all" style={{ width: `${Math.min(100, Math.max(0, Number(tinkercadReading.waterPercent)))}%` }} />
+                </div>
+              </>
+            ) : (
+              <p className="telemetry-empty">
+                {tinkercadStatus === "connecting" ? "Connecting to the water-level API…" : "The water-level API is unavailable. No live simulation reading has been received."}
+              </p>
+            )}
+            <p className="mt-2 text-xs text-[#78918e]">
+              {tinkercadStatus === "connected" ? "API connected · refreshed every 3 seconds" : "Waiting for an API connection"}
+            </p>
+          </section>
         )}
         <div className="dashboard-scope-note">
           <Radio size={15} /> Live updates are delivered through
