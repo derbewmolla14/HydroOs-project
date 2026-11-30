@@ -2,15 +2,7 @@ import express from 'express';
 
 const router = express.Router();
 
-const fallbackReading = () => ({
-    distanceCm: 113.1,
-    waterLevelCm: 6.9,
-    waterPercent: 6,
-    source: 'Tinkercad Simulation',
-    updatedAt: new Date().toISOString()
-});
-
-let latestReading = fallbackReading();
+let latestReading = null;
 
 router.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -36,6 +28,12 @@ function parseSerialLine(serialLine) {
 }
 
 router.get('/', (req, res) => {
+    if (!latestReading) {
+        return res.status(503).json({
+            ok: false,
+            message: 'No water-level reading has been received yet.'
+        });
+    }
     res.json(latestReading);
 });
 
