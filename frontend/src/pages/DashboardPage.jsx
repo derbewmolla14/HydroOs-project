@@ -115,6 +115,12 @@ export function DashboardPage() {
     }
   }
 
+  useEffect(() => {
+    loadTinkercadReading();
+    const waterLevelPollTimer = window.setInterval(loadTinkercadReading, 3000);
+    return () => window.clearInterval(waterLevelPollTimer);
+  }, []);
+
   async function loadOverview() {
     if (isOperator && !subscriptionCurrent) {
       setOverview(null);
