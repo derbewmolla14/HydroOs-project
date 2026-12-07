@@ -33,5 +33,9 @@
     "resend": "^6.40.0",
     "socket.io": "^4.8.3",
     "xlsx": "^0.18.5"
+  },
+  "allowScripts": {
+    "bcrypt@6.0.0": true,
+    "core-js@3.49.0": true
   }
 }
