@@ -26,6 +26,12 @@ const tankSchema = new mongoose.Schema({
     minimumWaterLevel: { type: Number, min: 0, default: 0 },
     maximumWaterLevel: { type: Number, min: 0, default: null },
     lastMeasuredAt: { type: Date, default: null },
+    tinkercadConnection: {
+        circuitUrl: { type: String, trim: true, default: '' },
+        sensorType: { type: String, enum: ['HC-SR04'], default: 'HC-SR04' },
+        sensorHeightCm: { type: Number, min: 1, default: null },
+        enabled: { type: Boolean, default: false }
+    },
     assignedUserIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }]
 }, { timestamps: true });
 
