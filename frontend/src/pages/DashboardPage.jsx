@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { io } from "socket.io-client";
 import {
   Activity,
   AlertCircle,
@@ -17,6 +16,7 @@ import {
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { api } from "../api";
+import { getDashboardSocket } from "../realtime/socket";
 import { AdminLayout } from "../layouts/AdminLayout";
 import { StatCard, icons } from "../components/dashboard/DashboardComponents";
 
@@ -163,22 +163,25 @@ export function DashboardPage() {
   }
   useEffect(() => {
     loadOverview();
-    const socket = io("/", {
-      withCredentials: true,
-      transports: ["websocket", "polling"],
-    });
+    const socket = getDashboardSocket();
     const refresh = () => {
       loadOverview();
       loadHistory();
     };
+    const onWaterLevel = (reading) => {
+      if (!reading || !Number.isFinite(Number(reading.waterPercent))) return;
+      setTinkercadReading(reading);
+      setTinkercadStatus("connected");
+    };
     socket.on("telemetry:reading", refresh);
     socket.on("tank:water-level", refresh);
     socket.on("device:heartbeat", refresh);
+    socket.on("water-level:update", onWaterLevel);
     return () => {
       socket.off("telemetry:reading", refresh);
       socket.off("tank:water-level", refresh);
       socket.off("device:heartbeat", refresh);
-      socket.disconnect();
+      socket.off("water-level:update", onWaterLevel);
     };
   }, []);
   useEffect(() => {
