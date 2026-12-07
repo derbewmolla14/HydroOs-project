@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, AlertTriangle, CheckCircle2, Clock3, Droplets, RefreshCw, Wifi, WifiOff } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
-import { io } from "socket.io-client";
 import { api } from "../api";
+import { getDashboardSocket } from "../realtime/socket";
 import { AdminLayout } from "../layouts/AdminLayout";
 
 const modules = {
@@ -59,19 +59,14 @@ export function AdminModulePage() {
     if (pathname === "/tanks/level") return undefined;
     load();
     const timer = window.setInterval(() => load(true), 30000);
-    let socket;
-    try {
-      const socketOrigin = new URL(api.defaults.baseURL, window.location.origin).origin;
-      socket = io(socketOrigin, { withCredentials: true, transports: ["websocket", "polling"] });
-      const refreshFromTelemetry = () => load(true);
-      socket.on("telemetry:reading", refreshFromTelemetry);
-      socket.on("tank:water-level", refreshFromTelemetry);
-    } catch {
-      // The periodic refresh remains available if realtime transport is unavailable.
-    }
+    const socket = getDashboardSocket();
+    const refreshFromTelemetry = () => load(true);
+    socket.on("telemetry:reading", refreshFromTelemetry);
+    socket.on("tank:water-level", refreshFromTelemetry);
     return () => {
       window.clearInterval(timer);
-      socket?.disconnect();
+      socket.off("telemetry:reading", refreshFromTelemetry);
+      socket.off("tank:water-level", refreshFromTelemetry);
     };
   }, [load, pathname]);
 
@@ -148,14 +143,7 @@ export function AdminModulePage() {
 }
 
 function WaterLevelLive() {
-  const fallbackReading = {
-    distanceCm: 113.1,
-    waterLevelCm: 6.9,
-    waterPercent: 6,
-    source: "Tinkercad Simulation",
-    updatedAt: new Date().toISOString(),
-  };
-  const [reading, setReading] = useState(fallbackReading);
+  const [reading, setReading] = useState(null);
   const [connected, setConnected] = useState(false);
 
   useEffect(() => {
@@ -169,6 +157,19 @@ function WaterLevelLive() {
     let inFlight = false;
     let controller;
 
+    const applyReading = (nextReading) => {
+      if (!nextReading || ![
+        nextReading.distanceCm,
+        nextReading.waterLevelCm,
+        nextReading.waterPercent,
+      ].every((value) => Number.isFinite(Number(value)))) return;
+      setReading(nextReading);
+      setConnected(true);
+    };
+
+    const socket = getDashboardSocket();
+    socket.on("water-level:update", applyReading);
+
     const poll = async () => {
       if (inFlight || disposed) return;
       inFlight = true;
@@ -181,14 +182,7 @@ function WaterLevelLive() {
           signal: controller.signal,
         });
         if (!response.ok) throw new Error(`Water level endpoint returned ${response.status}`);
-        const nextReading = await response.json();
-        if (![nextReading.distanceCm, nextReading.waterLevelCm, nextReading.waterPercent].every((value) => Number.isFinite(Number(value)))) {
-          throw new Error("Water level response contains invalid measurements.");
-        }
-        if (!disposed) {
-          setReading(nextReading);
-          setConnected(true);
-        }
+        applyReading(await response.json());
       } catch (error) {
         if (!disposed && error.name !== "AbortError") setConnected(false);
       } finally {
@@ -197,16 +191,19 @@ function WaterLevelLive() {
     };
 
     poll();
-    const timer = window.setInterval(poll, 1000);
+    const timer = window.setInterval(poll, 10000);
     return () => {
       disposed = true;
       window.clearInterval(timer);
       controller?.abort();
+      socket.off("water-level:update", applyReading);
     };
   }, []);
 
-  const percentage = Math.max(0, Math.min(100, Number(reading.waterPercent) || 0));
-  const updatedLabel = reading.updatedAt ? new Date(reading.updatedAt).toLocaleTimeString() : "Waiting for first update";
+  const percentage = Math.max(0, Math.min(100, Number(reading?.waterPercent) || 0));
+  const updatedLabel = reading?.updatedAt
+    ? new Date(reading.updatedAt).toLocaleTimeString()
+    : "Waiting for first update";
 
   return <section className="space-y-5">
     <header className="flex flex-wrap items-start justify-between gap-4">
@@ -216,33 +213,35 @@ function WaterLevelLive() {
         <p className="mt-2 text-sm text-[#78918e]">Live ultrasonic sensor measurements from your Tinkercad bridge.</p>
       </div>
       <span className={`inline-flex items-center rounded-full border px-3 py-1.5 text-xs font-semibold ${connected ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-amber-200 bg-amber-50 text-amber-800"}`}>
-        {connected ? `Live: ${reading.source || "Sensor"}` : `Reconnecting · ${reading.source || "Sensor"}`}
+        {connected ? `Live: ${reading?.source || "Sensor"}` : "Waiting for live sensor data"}
       </span>
     </header>
 
     <article className="rounded-xl border border-[#e0ebe7] bg-white p-5 shadow-sm">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-semibold text-[#78918e]">Current water level</p>
-          <strong className="mt-2 block text-4xl font-extrabold text-[#145d50]">{Number(reading.waterLevelCm).toFixed(1)} <span className="text-xl">cm</span></strong>
+      {reading ? <>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-sm font-semibold text-[#78918e]">Current water level</p>
+            <strong className="mt-2 block text-4xl font-extrabold text-[#145d50]">{Number(reading.waterLevelCm).toFixed(1)} <span className="text-xl">cm</span></strong>
+          </div>
+          <span className="rounded-lg bg-[#eaf7f1] px-3 py-2 text-lg font-bold text-[#187761]">{percentage.toFixed(1)}%</span>
         </div>
-        <span className="rounded-lg bg-[#eaf7f1] px-3 py-2 text-lg font-bold text-[#187761]">{percentage.toFixed(0)}%</span>
-      </div>
-      <div className="mt-5 h-3 overflow-hidden rounded-full bg-[#e5f1ee]" role="progressbar" aria-label="Water level percentage" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage}>
-        <div className="h-full rounded-full bg-[#51bfa2] transition-[width] duration-500" style={{ width: `${percentage}%` }} />
-      </div>
-      <div className="mt-2 flex justify-between text-xs text-[#8ca4a0]"><span>0%</span><span>100%</span></div>
-      <div className="mt-5 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-lg border border-[#edf3f1] p-3">
-          <span className="text-xs font-semibold text-[#78918e]">Distance to water</span>
-          <strong className="mt-1 block text-xl font-bold text-[#315b59]">{Number(reading.distanceCm).toFixed(1)} cm</strong>
+        <div className="mt-5 h-3 overflow-hidden rounded-full bg-[#e5f1ee]" role="progressbar" aria-label="Water level percentage" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage}>
+          <div className="h-full rounded-full bg-[#51bfa2] transition-[width] duration-500" style={{ width: `${percentage}%` }} />
         </div>
-        <div className="rounded-lg border border-[#edf3f1] p-3">
-          <span className="text-xs font-semibold text-[#78918e]">Last updated</span>
-          <strong className="mt-1 block text-sm font-bold text-[#315b59]">{updatedLabel}</strong>
+        <div className="mt-2 flex justify-between text-xs text-[#8ca4a0]"><span>0%</span><span>100%</span></div>
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          <div className="rounded-lg border border-[#edf3f1] p-3">
+            <span className="text-xs font-semibold text-[#78918e]">Distance to water</span>
+            <strong className="mt-1 block text-xl font-bold text-[#315b59]">{Number(reading.distanceCm).toFixed(1)} cm</strong>
+          </div>
+          <div className="rounded-lg border border-[#edf3f1] p-3">
+            <span className="text-xs font-semibold text-[#78918e]">Last updated</span>
+            <strong className="mt-1 block text-sm font-bold text-[#315b59]">{updatedLabel}</strong>
+          </div>
         </div>
-      </div>
-      {!connected && <p role="status" className="mt-3 text-xs text-[#8a7660]">The live endpoint is temporarily unavailable. The last available reading is being kept on screen.</p>}
+      </> : <p role="status" className="py-8 text-center text-sm text-[#78918e]">Waiting for the first Tinkercad or hardware water-level reading. No sample values are displayed.</p>}
+      {!connected && reading && <p role="status" className="mt-3 text-xs text-[#8a7660]">Live updates are temporarily unavailable. The last received reading is being kept on screen while the connection recovers.</p>}
     </article>
   </section>;
 }
