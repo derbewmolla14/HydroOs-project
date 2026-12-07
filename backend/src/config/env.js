@@ -53,6 +53,7 @@ export const env = Object.freeze({
     nodeEnv: process.env.NODE_ENV || 'development',
     port: parsePort(),
     mongodbUri: required('MONGODB_URI'),
+    tinkercadBridgeToken: required('TINKERCAD_BRIDGE_TOKEN'),
     clientOrigin: required('CLIENT_ORIGIN') || 'http://localhost:5173',
     clientOrigins: parseOrigins(),
     adminPassword: required('ADMIN_PASSWORD'),
