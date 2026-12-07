@@ -15,7 +15,7 @@ function cookieValue(cookieHeader, name) {
 export function createSocketServer(httpServer) {
     const io = new Server(httpServer, {
         cors: {
-            origin: env.clientOrigin,
+            origin: env.clientOrigins,
             methods: ['GET', 'POST'],
             credentials: true
         },
