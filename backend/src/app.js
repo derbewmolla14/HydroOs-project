@@ -34,6 +34,20 @@ export function createApp(io) {
     // Standalone Tinkercad bridge endpoint: public wildcard CORS, isolated from authenticated API CORS.
     app.use('/api/water-level', waterLevelRoutes);
     app.use('/api/v1/water-level', waterLevelRoutes);
+    // Tinkercad browser bridge: isolated shared-secret endpoint; OPTIONS is allowed for CORS preflight.
+    app.use('/api/tank-readings', (req, res, next) => {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-HydroOS-Bridge-Token');
+        if (req.method === 'OPTIONS') return res.sendStatus(204);
+        if (!env.tinkercadBridgeToken) {
+            return res.status(503).json({ ok: false, message: 'Tinkercad bridge is not configured on this server.' });
+        }
+        if (req.get('X-HydroOS-Bridge-Token') !== env.tinkercadBridgeToken) {
+            return res.status(401).json({ ok: false, message: 'Invalid Tinkercad bridge token.' });
+        }
+        return next();
+    }, waterLevelRoutes);
     const corsOptions = {
         origin(origin, callback) {
             if (!origin || env.clientOrigins.includes(origin)) return callback(null, true);
