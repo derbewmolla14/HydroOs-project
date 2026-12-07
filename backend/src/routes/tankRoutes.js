@@ -1,6 +1,7 @@
 import express from 'express';
 import { authenticate, hasTenantAccess, requireRoles, requireServiceAccess } from '../middleware/auth.js';
 import { Tank } from '../models/Tank.js';
+import { TinkercadReading } from '../models/TinkercadReading.js';
 import { User } from '../models/User.js';
 import { assertEntitlement } from '../services/entitlementService.js';
 import { recordAudit } from '../services/auditService.js';
@@ -47,6 +48,32 @@ router.post('/', requireRoles('SUPER_ADMIN', 'ORGANIZATION_ADMIN', 'SUB_ADMIN'),
         await recordAudit({ actorUserId: req.user.id, action: 'TANK_CREATED', resourceType: 'Tank', resourceId: tank.id, organizationId, metadata: { code: tank.code }, ipAddress: req.ip });
         res.status(201).json({ success: true, tank: serializeTank(tank) });
     } catch (error) { if (error.code === 11000) error.statusCode = 409; next(error); }
+});
+
+router.get('/:tankId/tinkercad/readings', requireRoles('SUPER_ADMIN', 'ORGANIZATION_ADMIN', 'SUB_ADMIN', 'OPERATOR'), async (req, res, next) => {
+    try {
+        const tank = await Tank.findOne({ _id: req.params.tankId, ...tankOrganizationFilter(req.user, req.query.organizationId), ...(req.user.role === 'OPERATOR' ? { $or: [{ assignedOperatorId: req.user.id }, { assignedUserIds: req.user.id }] } : {}) }).select('_id organizationId');
+        if (!tank) return res.status(404).json({ success: false, message: 'Tank not found.' });
+        const limit = Math.min(Math.max(Number.parseInt(req.query.limit || '100', 10), 1), 1000);
+        const readings = await TinkercadReading.find({ tankId: tank._id, organizationId: tank.organizationId }).sort({ measuredAt: -1 }).limit(limit).lean();
+        res.json({ success: true, readings: readings.reverse() });
+    } catch (error) { next(error); }
+});
+
+router.patch('/:tankId/tinkercad', requireRoles('SUPER_ADMIN', 'ORGANIZATION_ADMIN', 'SUB_ADMIN'), async (req, res, next) => {
+    try {
+        if (!canManageTanks(req.user)) return res.status(403).json({ success: false, message: 'Tank management permission is required.' });
+        const tank = await Tank.findOne({ _id: req.params.tankId, ...tankOrganizationFilter(req.user, req.body.organizationId) });
+        if (!tank) return res.status(404).json({ success: false, message: 'Tank not found.' });
+        const circuitUrl = String(req.body.circuitUrl || '').trim();
+        const sensorHeightCm = Number(req.body.sensorHeightCm);
+        if (circuitUrl && (!/^https:\/\/www\.tinkercad\.com\/things\//i.test(circuitUrl) || circuitUrl.length > 500)) return res.status(400).json({ success: false, message: 'Enter a valid Tinkercad circuit URL.' });
+        if (req.body.enabled && (!circuitUrl || !Number.isFinite(sensorHeightCm) || sensorHeightCm <= 0)) return res.status(400).json({ success: false, message: 'Circuit URL and positive sensor height are required to enable the connection.' });
+        tank.tinkercadConnection = { circuitUrl, sensorType: 'HC-SR04', sensorHeightCm: Number.isFinite(sensorHeightCm) && sensorHeightCm > 0 ? sensorHeightCm : null, enabled: Boolean(req.body.enabled) };
+        await tank.save();
+        await recordAudit({ actorUserId: req.user.id, action: 'TINKERCAD_CONNECTION_UPDATED', resourceType: 'Tank', resourceId: tank.id, organizationId: tank.organizationId, ipAddress: req.ip });
+        res.json({ success: true, tinkercadConnection: tank.tinkercadConnection });
+    } catch (error) { next(error); }
 });
 
 router.get('/:tankId', requireRoles('SUPER_ADMIN', 'ORGANIZATION_ADMIN', 'SUB_ADMIN', 'OPERATOR'), async (req, res, next) => {
