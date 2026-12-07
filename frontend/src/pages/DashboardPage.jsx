@@ -280,6 +280,8 @@ export function DashboardPage() {
             </p>
           </section>
         )}
+        {hasTankAccess && <TinkercadDemoPanel />}
+
         <div className="dashboard-scope-note">
           <Radio size={15} /> Live updates are delivered through
           organization-scoped Socket.IO events.
@@ -562,5 +564,120 @@ export function DashboardPage() {
         </div>}
       </section>
     </AdminLayout>
+  );
+}
+
+
+function TinkercadDemoPanel() {
+  const [draftUrl, setDraftUrl] = useState(() => window.localStorage.getItem("hydroos.tinkercad.url") || "");
+  const [circuitUrl, setCircuitUrl] = useState(() => window.localStorage.getItem("hydroos.tinkercad.url") || "");
+  const [distanceCm, setDistanceCm] = useState(40);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+
+  function saveCircuitLink(event) {
+    event.preventDefault();
+    try {
+      const parsed = new URL(draftUrl.trim());
+      if (parsed.protocol !== "https:" || !/(^|\.)tinkercad\.com$/i.test(parsed.hostname)) {
+        throw new Error("Enter a valid HTTPS Tinkercad public circuit link.");
+      }
+      window.localStorage.setItem("hydroos.tinkercad.url", parsed.toString());
+      setCircuitUrl(parsed.toString());
+      setMessage("Tinkercad circuit link saved in this browser.");
+    } catch (error) {
+      setMessage(error.message || "Please enter a valid Tinkercad link.");
+    }
+  }
+
+  async function syncManualReading() {
+    const tankHeightCm = 120;
+    const level = Math.max(0, Math.min(tankHeightCm, tankHeightCm - Number(distanceCm)));
+    setSaving(true);
+    setMessage("");
+    try {
+      await api.post("/water-level", {
+        distanceCm: Number(distanceCm),
+        waterLevelCm: level,
+        waterPercent: (level / tankHeightCm) * 100,
+        tankHeightCm,
+        source: "HydroOS Manual Demo",
+      });
+      setMessage("Manual demo reading sent. The live dashboard will update automatically.");
+    } catch (error) {
+      setMessage(error.response?.data?.message || "Could not send the manual demo reading.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="chart-card space-y-4" aria-label="Tinkercad live demo">
+      <div className="chart-heading">
+        <div>
+          <h3>Tinkercad Live Demo</h3>
+          <p>Connect a public circuit and demonstrate live tank readings without physical hardware.</p>
+        </div>
+        <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">Demo mode</span>
+      </div>
+
+      <form onSubmit={saveCircuitLink} className="flex flex-col gap-2 sm:flex-row">
+        <label className="min-w-0 flex-1">
+          <span className="mb-1 block text-xs font-semibold text-[#50726e]">Public Tinkercad circuit URL</span>
+          <input
+            type="url"
+            value={draftUrl}
+            onChange={(event) => setDraftUrl(event.target.value)}
+            placeholder="https://www.tinkercad.com/things/..."
+            className="w-full rounded-lg border border-[#dce9e5] px-3 py-2 text-sm"
+          />
+        </label>
+        <button type="submit" className="self-end rounded-lg bg-[#145d50] px-4 py-2.5 text-sm font-bold text-white">Save link</button>
+      </form>
+
+      {circuitUrl ? (
+        <div className="space-y-2">
+          <div className="overflow-hidden rounded-xl border border-[#dce9e5] bg-[#f5faf8]">
+            <iframe
+              title="Tinkercad circuit preview"
+              src={circuitUrl}
+              loading="lazy"
+              allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
+              className="h-[420px] w-full"
+            />
+          </div>
+          <p className="text-xs text-[#78918e]">
+            If Tinkercad blocks the embedded preview, open the circuit in a separate tab and run the Serial Monitor there.
+            <a className="ml-1 font-bold text-[#187761] underline" href={circuitUrl} target="_blank" rel="noreferrer">Open Tinkercad</a>
+          </p>
+          <button type="button" onClick={() => { window.localStorage.removeItem("hydroos.tinkercad.url"); setCircuitUrl(""); setDraftUrl(""); }} className="text-xs font-semibold text-[#78918e] underline">Remove saved circuit link</button>
+        </div>
+      ) : (
+        <p className="rounded-lg bg-[#f5faf8] p-4 text-sm text-[#78918e]">Save your public Tinkercad circuit link to show its preview here. Tinkercad may require opening the simulation in a separate tab.</p>
+      )}
+
+      <div className="rounded-xl border border-[#dce9e5] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 className="font-bold text-[#214f4b]">Manual / Simulated Sync</h4>
+            <p className="text-xs text-[#78918e]">Backup control for client presentations · tank height: 120 cm</p>
+          </div>
+          <strong className="text-lg text-[#145d50]">{Number(distanceCm).toFixed(0)} cm</strong>
+        </div>
+        <label className="mt-3 block">
+          <span className="mb-2 block text-xs font-semibold text-[#50726e]">Distance from sensor to water</span>
+          <input type="range" min="0" max="120" step="1" value={distanceCm} onChange={(event) => setDistanceCm(Number(event.target.value))} className="w-full accent-emerald-700" />
+        </label>
+        <div className="flex items-center justify-between gap-3 text-xs text-[#78918e]">
+          <span>0 cm (full)</span><span>120 cm (empty)</span>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-[#50726e]">Calculated level: <strong>{(120 - distanceCm).toFixed(0)} cm</strong> · <strong>{((120 - distanceCm) / 120 * 100).toFixed(1)}%</strong></p>
+          <button type="button" disabled={saving} onClick={syncManualReading} className="rounded-lg bg-[#a2e8cc] px-4 py-2.5 text-sm font-bold text-[#073a37] disabled:opacity-60">{saving ? "Sending…" : "Sync demo reading"}</button>
+        </div>
+      </div>
+      {message && <p role="status" className="text-xs text-[#50726e]">{message}</p>}
+    </section>
   );
 }
