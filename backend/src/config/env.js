@@ -85,7 +85,14 @@ export function assertRuntimeConfig() {
         throw new Error('MONGODB_URI, JWT_ACCESS_SECRET, and JWT_REFRESH_SECRET must be configured before starting the server.');
     }
     if (!['lax', 'strict', 'none'].includes(env.cookie.sameSite)) throw new Error('COOKIE_SAME_SITE must be lax, strict, or none.');
-    if (env.cookie.sameSite === 'none' && env.nodeEnv === 'production' && !env.cookie.domain && !env.clientOrigins.every((origin) => origin.startsWith('https://'))) {
-        throw new Error('COOKIE_SAME_SITE=none in production requires HTTPS frontend origins.');
+    if (env.cookie.sameSite === 'none' && env.nodeEnv === 'production') {
+        // Local development origins are included for CORS convenience, but they
+        // must not make a valid HTTPS production frontend fail startup validation.
+        const nonLocalOrigins = env.clientOrigins.filter((origin) =>
+            !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)
+        );
+        if (nonLocalOrigins.some((origin) => !origin.startsWith('https://'))) {
+            throw new Error('COOKIE_SAME_SITE=none in production requires HTTPS frontend origins.');
+        }
     }
 }
