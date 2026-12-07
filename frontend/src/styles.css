@@ -2680,3 +2680,26 @@
   .topbar-actions { gap: 8px; }
   .admin-main { padding-left: 10px; padding-right: 10px; }
 }
+
+
+/* Tank-specific Tinkercad monitoring */
+.tank-tinkercad-form { display:grid; gap:14px; margin-top:16px; }
+.tank-tinkercad-form label { display:grid; gap:7px; color:var(--text-secondary, #64748b); font-size:.9rem; }
+.tank-tinkercad-form input[type="url"], .tank-tinkercad-form input[type="number"] { width:100%; min-width:0; padding:11px 12px; border:1px solid var(--border-color, #dbe3ea); border-radius:9px; background:var(--surface, #fff); color:inherit; }
+.tank-tinkercad-form .tank-tinkercad-toggle { display:flex; align-items:center; gap:9px; }
+.tank-tinkercad-help { margin-top:14px; color:var(--text-secondary, #64748b); font-size:.85rem; line-height:1.55; }
+.tank-analytics-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin:16px 0; }
+.tank-analytics-metric, .tank-chart-card { min-width:0; padding:16px; border:1px solid var(--border-color, #e2e8f0); border-radius:12px; background:var(--surface, #fff); }
+.tank-analytics-metric { display:grid; gap:8px; }
+.tank-analytics-metric span, .tank-chart-card small { color:var(--text-secondary, #64748b); font-size:.82rem; }
+.tank-analytics-metric strong { font-size:1.35rem; overflow-wrap:anywhere; }
+.tank-chart-card h4 { margin:0 0 14px; font-size:1rem; }
+.tank-chart-card svg { display:block; width:100%; height:190px; overflow:visible; background:linear-gradient(to bottom, transparent 24%, var(--border-color, #e2e8f0) 25%, transparent 26%, transparent 49%, var(--border-color, #e2e8f0) 50%, transparent 51%, transparent 74%, var(--border-color, #e2e8f0) 75%, transparent 76%); }
+.tank-pie-card { display:flex; flex-direction:column; align-items:center; }
+.tank-pie-card h4 { align-self:flex-start; }
+.tank-pie { width:150px; max-width:100%; aspect-ratio:1; display:grid; place-items:center; border-radius:50%; }
+.tank-pie span { display:grid; place-items:center; width:65%; aspect-ratio:1; border-radius:50%; background:var(--surface, #fff); font-size:1.2rem; font-weight:700; }
+.tank-reading-list { display:grid; gap:0; }
+.tank-reading-list > div { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:12px; align-items:center; padding:10px 0; border-bottom:1px solid var(--border-color, #e2e8f0); font-size:.85rem; }
+.tank-reading-list span, .tank-reading-list small { color:var(--text-secondary, #64748b); }
+@media(max-width:640px) { .tank-analytics-grid { grid-template-columns:minmax(0,1fr); } .tank-reading-list > div { grid-template-columns:minmax(0,1fr) auto; } .tank-reading-list small { grid-column:2; } }
