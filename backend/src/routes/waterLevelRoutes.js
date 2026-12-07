@@ -7,7 +7,7 @@ let latestReading = null;
 router.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-HydroOS-Bridge-Token');
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     if (req.method === 'OPTIONS') return res.sendStatus(204);
     next();
@@ -39,13 +39,25 @@ router.get('/', (req, res) => {
 
 router.post('/', (req, res) => {
     const body = req.body || {};
+    const tankHeightCm = Number(body.tank_height_cm ?? body.tankHeightCm ?? 120);
     const values = typeof body.serialLine === 'string'
         ? parseSerialLine(body.serialLine)
-        : {
-            distanceCm: body.distanceCm,
-            waterLevelCm: body.waterLevelCm,
-            waterPercent: body.waterPercent
-        };
+        : body.distance_cm !== undefined
+            ? (() => {
+                const distanceCm = Number(body.distance_cm);
+                if (!Number.isFinite(tankHeightCm) || tankHeightCm <= 0) return null;
+                const waterLevelCm = Math.max(0, Math.min(tankHeightCm, tankHeightCm - distanceCm));
+                return {
+                    distanceCm,
+                    waterLevelCm,
+                    waterPercent: (waterLevelCm / tankHeightCm) * 100
+                };
+            })()
+            : {
+                distanceCm: Number(body.distanceCm),
+                waterLevelCm: Number(body.waterLevelCm),
+                waterPercent: Number(body.waterPercent)
+            };
 
     if (!values) {
         return res.status(400).json({
@@ -56,20 +68,22 @@ router.post('/', (req, res) => {
 
     const { distanceCm, waterLevelCm, waterPercent } = values;
     if (![distanceCm, waterLevelCm, waterPercent].every(Number.isFinite)
-        || distanceCm < 0 || waterLevelCm < 0 || waterPercent < 0 || waterPercent > 100) {
+        || distanceCm < 0 || waterLevelCm < 0 || waterPercent < 0 || waterPercent > 100
+        || (body.distance_cm !== undefined && distanceCm > tankHeightCm)) {
         return res.status(400).json({
             ok: false,
-            message: 'distanceCm and waterLevelCm must be non-negative numbers; waterPercent must be between 0 and 100.'
+            message: 'Distance must be between 0 and tank height; water level must be non-negative and percentage must be between 0 and 100.'
         });
     }
 
     latestReading = {
         distanceCm,
         waterLevelCm,
-        waterPercent,
+        waterPercent: Math.round(waterPercent * 100) / 100,
+        tankHeightCm: body.distance_cm !== undefined ? tankHeightCm : (Number(body.tankHeightCm) || undefined),
         source: typeof body.source === 'string' && body.source.trim()
             ? body.source.trim().slice(0, 80)
-            : 'Tinkercad Simulation',
+            : (body.distance_cm !== undefined ? 'Tinkercad Browser Bridge' : 'Tinkercad Simulation'),
         updatedAt: new Date().toISOString()
     };
 
