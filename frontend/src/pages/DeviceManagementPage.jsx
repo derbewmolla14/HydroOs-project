@@ -9,6 +9,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
+import { useLocation } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth/AuthContext";
 import { AdminLayout } from "../layouts/AdminLayout";
@@ -27,6 +28,7 @@ const blank = {
   identifier: "",
   name: "",
   deviceType: "level_sensor",
+  serviceType: "water_tank",
   protocol: "http",
   firmwareVersion: "",
   heartbeatIntervalSeconds: 300,
@@ -35,9 +37,10 @@ const blank = {
 
 export function DeviceManagementPage() {
   const { user } = useAuth();
+  const location = useLocation();
   const canManage =
-    roles.includes(user?.role) &&
-    (user?.role !== "SUB_ADMIN" ||
+    roles.includes((user?.systemRole || user?.role)) &&
+    ((user?.systemRole || user?.role) !== "SUB_ADMIN" ||
       (user.permissions || []).some((permission) =>
         ["devices:manage", "manage_devices", "devices"].includes(permission),
       ));
@@ -88,12 +91,12 @@ export function DeviceManagementPage() {
       .get("/tanks", { params: { limit: 100 } })
       .then(({ data }) => setTanks(data.tanks))
       .catch(() => setTanks([]));
-    if (user?.role === "SUPER_ADMIN")
+    if ((user?.systemRole || user?.role) === "SUPER_ADMIN")
       api
         .get("/dashboard/overview")
         .then(({ data }) => setOrganizations(data.organizations))
         .catch(() => setOrganizations([]));
-  }, [user?.role]);
+  }, [(user?.systemRole || user?.role)]);
   function updateFilter(key, value) {
     setFilters((current) => ({
       ...current,
@@ -120,6 +123,9 @@ export function DeviceManagementPage() {
     setFormError("");
     setMessage("");
   }
+  useEffect(() => {
+    if (location.pathname.endsWith("/register")) openForm();
+  }, [location.pathname]);
   async function saveDevice(event) {
     event.preventDefault();
     setSaving(true);
@@ -383,7 +389,7 @@ export function DeviceManagementPage() {
               </div>
               <form className="tank-form" onSubmit={saveDevice}>
                 <div className="form-grid">
-                  {user.role === "SUPER_ADMIN" && !form._id && (
+                  {(user.systemRole || user.role) === "SUPER_ADMIN" && !form._id && (
                     <label>
                       Organization
                       <select
@@ -434,6 +440,16 @@ export function DeviceManagementPage() {
                           {type}
                         </option>
                       ))}
+                    </select>
+                  </label>
+                  <label>
+                    Service module
+                    <select name="serviceType" value={form.serviceType} onChange={updateForm}>
+                      <option value="water_tank">Water Tanks</option>
+                      <option value="irrigation">Irrigation Control</option>
+                      <option value="soil_moisture">Soil Moisture</option>
+                      <option value="water_source">Water Sources</option>
+                      <option value="water_quality">Water Quality</option>
                     </select>
                   </label>
                   <label>

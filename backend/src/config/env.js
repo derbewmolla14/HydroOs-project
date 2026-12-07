@@ -11,11 +11,31 @@ const required = (name) => {
     return value || undefined;
 };
 
-const parseOrigins = () => [...new Set((process.env.CLIENT_ORIGINS || process.env.CLIENT_ORIGIN || 'http://localhost:5173')
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean)
-    .concat(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:5173', 'http://127.0.0.1:5173']))];
+const parseOrigins = () => {
+    const configuredOrigins = [
+        process.env.CLIENT_ORIGINS,
+        process.env.CLIENT_ORIGIN,
+        process.env.CORS_ORIGIN,
+        process.env.FRONTEND_URL,
+        process.env.HYDROOS_FRONTEND_URL,
+        process.env.VERCEL_URL
+    ].filter(Boolean).flatMap((value) => value.split(','));
+
+    const defaultOrigins = [
+        'https://hydro-os-project-ofqb.vercel.app',
+        'http://localhost:5173',
+        'http://localhost:3000',
+        'http://127.0.0.1:5173',
+        'http://127.0.0.1:3000'
+    ];
+
+    return [...new Set([...configuredOrigins, ...defaultOrigins]
+        .map((origin) => {
+            const value = origin.trim().replace(/\/$/, '');
+            return /^https?:\/\//i.test(value) ? value : `https://${value}`;
+        })
+        .filter(Boolean))];
+};
 
 const parseTtl = (name, fallback) => {
     const value = process.env[name]?.trim() || fallback;
@@ -41,6 +61,8 @@ export const env = Object.freeze({
     accessTokenTtl: parseTtl('ACCESS_TOKEN_TTL', '15m'),
     refreshTokenTtl: parseTtl('REFRESH_TOKEN_TTL', '7d'),
     bootstrapSecret: required('SUPER_ADMIN_BOOTSTRAP_SECRET'),
+    superAdminEmail: (required('SUPER_ADMIN_EMAIL') || '').toLowerCase(),
+    adminInviteCode: required('ADMIN_INVITE_CODE'),
     email: {
         provider: (process.env.EMAIL_PROVIDER || 'none').trim().toLowerCase(),
         apiKey: required('RESEND_API_KEY'),

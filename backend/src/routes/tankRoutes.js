@@ -1,5 +1,5 @@
 import express from 'express';
-import { authenticate, hasTenantAccess, requireRoles } from '../middleware/auth.js';
+import { authenticate, hasTenantAccess, requireRoles, requireServiceAccess } from '../middleware/auth.js';
 import { Tank } from '../models/Tank.js';
 import { User } from '../models/User.js';
 import { assertEntitlement } from '../services/entitlementService.js';
@@ -8,6 +8,7 @@ import { assertTankInput, canManageTanks, serializeTank, tankFields, tankOrganiz
 
 const router = express.Router();
 router.use(authenticate);
+router.use(requireServiceAccess('water_tank'));
 
 function getOrganizationId(req) {
     return req.user.role === 'SUPER_ADMIN' ? req.body.organizationId || req.query.organizationId : req.user.organizationId;
@@ -57,6 +58,18 @@ router.get('/:tankId', requireRoles('SUPER_ADMIN', 'ORGANIZATION_ADMIN', 'SUB_AD
 });
 
 router.patch('/:tankId', requireRoles('SUPER_ADMIN', 'ORGANIZATION_ADMIN', 'SUB_ADMIN'), async (req, res, next) => {
+    try {
+        if (!canManageTanks(req.user)) return res.status(403).json({ success: false, message: 'Tank management permission is required.' });
+        const existing = await Tank.findOne({ _id: req.params.tankId, ...tankOrganizationFilter(req.user, req.body.organizationId) });
+        if (!existing) return res.status(404).json({ success: false, message: 'Tank not found.' });
+        const values = await assertTankInput(req.body, { organizationId: existing.organizationId.toString(), tankId: existing.id });
+        const tank = await Tank.findByIdAndUpdate(existing.id, { $set: values }, { new: true, runValidators: true }).populate('assignedOperatorId', 'firstname lastname email');
+        await recordAudit({ actorUserId: req.user.id, action: 'TANK_UPDATED', resourceType: 'Tank', resourceId: tank.id, organizationId: existing.organizationId, metadata: { fields: Object.keys(values) }, ipAddress: req.ip });
+        res.json({ success: true, tank: serializeTank(tank) });
+    } catch (error) { if (error.code === 11000) error.statusCode = 409; next(error); }
+});
+
+router.put('/:tankId', requireRoles('SUPER_ADMIN', 'ORGANIZATION_ADMIN', 'SUB_ADMIN'), async (req, res, next) => {
     try {
         if (!canManageTanks(req.user)) return res.status(403).json({ success: false, message: 'Tank management permission is required.' });
         const existing = await Tank.findOne({ _id: req.params.tankId, ...tankOrganizationFilter(req.user, req.body.organizationId) });

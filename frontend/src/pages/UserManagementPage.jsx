@@ -9,7 +9,7 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth/AuthContext";
 import { AdminLayout } from "../layouts/AdminLayout";
@@ -27,6 +27,7 @@ const roles = ["ORGANIZATION_ADMIN", "SUB_ADMIN", "OPERATOR"];
 
 export function UserManagementPage() {
   const { user } = useAuth();
+  const location = useLocation();
   const [users, setUsers] = useState([]);
   const [tanks, setTanks] = useState([]);
   const [organizations, setOrganizations] = useState([]);
@@ -45,7 +46,7 @@ export function UserManagementPage() {
         api.get("/users", { params: { search } }),
         api.get("/tanks", { params: { limit: 100 } }),
       ];
-      if (user?.role === "SUPER_ADMIN")
+      if ((user?.systemRole || user?.role) === "SUPER_ADMIN")
         requests.push(api.get("/dashboard/overview"));
       const [userResponse, tankResponse, overviewResponse] =
         await Promise.all(requests);
@@ -65,7 +66,7 @@ export function UserManagementPage() {
   }
   useEffect(() => {
     load();
-  }, [search, user?.role]);
+  }, [search, (user?.systemRole || user?.role)]);
 
   const selected = useMemo(
     () => users.find((item) => item.id === selectedId),
@@ -75,10 +76,20 @@ export function UserManagementPage() {
     setForm({
       ...initialForm,
       organizationId:
-        user?.role === "SUPER_ADMIN" ? "" : user?.organizationId || "",
+        (user?.systemRole || user?.role) === "SUPER_ADMIN" ? "" : user?.organizationId || "",
     });
     setMessage({ error: "", success: "", token: "" });
   }
+  useEffect(() => {
+    if (location.pathname.endsWith("/create-admin")) {
+      setForm({
+        ...initialForm,
+        role: "ORGANIZATION_ADMIN",
+        organizationId: (user?.systemRole || user?.role) === "SUPER_ADMIN" ? "" : user?.organizationId || "",
+      });
+      setMessage({ error: "", success: "", token: "" });
+    }
+  }, [location.pathname, user?.systemRole, user?.role, user?.organizationId]);
   function openEdit(item) {
     setForm({
       ...initialForm,
@@ -390,7 +401,7 @@ export function UserManagementPage() {
                     {roles
                       .filter(
                         (role) =>
-                          user?.role === "SUPER_ADMIN" ||
+                          (user?.systemRole || user?.role) === "SUPER_ADMIN" ||
                           role !== "ORGANIZATION_ADMIN",
                       )
                       .map((role) => (
@@ -398,7 +409,7 @@ export function UserManagementPage() {
                       ))}
                   </select>
                 </label>
-                {user?.role === "SUPER_ADMIN" && !form.id && (
+                {(user?.systemRole || user?.role) === "SUPER_ADMIN" && !form.id && (
                   <label className="form-span-two">
                     Organization
                     <select

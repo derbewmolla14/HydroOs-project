@@ -14,6 +14,16 @@ export function AuthProvider({ children }) {
     const value = useMemo(() => ({
         user,
         loading,
+        async refreshUser() {
+            const { data } = await api.get('/auth/me');
+            setUser(data.user);
+            return data.user;
+        },
+        async register(form) {
+            const { data } = await api.post('/auth/register', form);
+            setUser(data.user);
+            return data.user;
+        },
         async login(email, password) {
             const { data } = await api.post('/auth/login', { email, password });
             setUser(data.user);

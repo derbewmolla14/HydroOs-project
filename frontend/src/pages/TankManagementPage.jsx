@@ -9,10 +9,13 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth/AuthContext";
 import { AdminLayout } from "../layouts/AdminLayout";
+import SatelliteLocationPicker from "../components/location/SatelliteLocationPicker";
+import { LocationSummary } from "../components/location/LocationSummary";
+import TankSatelliteViewer from "../components/location/TankSatelliteViewer";
 
 const emptyForm = {
   organizationId: "",
@@ -25,6 +28,9 @@ const emptyForm = {
   location: "",
   latitude: "",
   longitude: "",
+  coordinates: { latitude: "", longitude: "" },
+  adminLocation: { country: "Ethiopia", region: "Amhara", zone: "South Wollo", woreda: "", kebele: "" },
+  mapAdded: false,
   installationDate: "",
   assignedOperatorId: "",
   status: "active",
@@ -57,9 +63,10 @@ const managerRoles = ["SUPER_ADMIN", "ORGANIZATION_ADMIN", "SUB_ADMIN"];
 export function TankManagementPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const canManage =
-    managerRoles.includes(user?.role) &&
-    (user?.role !== "SUB_ADMIN" ||
+    managerRoles.includes((user?.systemRole || user?.role)) &&
+    ((user?.systemRole || user?.role) !== "SUB_ADMIN" ||
       (user.permissions || []).some((permission) =>
         ["tanks:manage", "manage_tanks", "tanks"].includes(permission),
       ));
@@ -111,12 +118,12 @@ export function TankManagementPage() {
         .get("/tanks/operators")
         .then(({ data }) => setOperators(data.operators))
         .catch(() => setOperators([]));
-    if (user?.role === "SUPER_ADMIN")
+    if ((user?.systemRole || user?.role) === "SUPER_ADMIN")
       api
         .get("/dashboard/overview")
         .then(({ data }) => setOrganizations(data.organizations))
         .catch(() => setOrganizations([]));
-  }, [canManage, user?.role]);
+  }, [canManage, (user?.systemRole || user?.role)]);
 
   const summary = useMemo(
     () => ({
@@ -145,12 +152,18 @@ export function TankManagementPage() {
             installationDate: tank.installationDate?.slice(0, 10) || "",
             assignedOperatorId:
               tank.assignedOperatorId?._id || tank.assignedOperatorId || "",
+            coordinates: tank.coordinates || { latitude: tank.latitude ?? "", longitude: tank.longitude ?? "" },
+            adminLocation: tank.adminLocation || { country: "Ethiopia", region: "Amhara", zone: "South Wollo", woreda: "", kebele: "" },
+            mapAdded: Boolean(tank.mapAdded),
           }
         : { ...emptyForm, dimensions: { ...emptyForm.dimensions } },
     );
     setFormStep(tank ? 2 : 1);
     setFormError("");
   }
+  useEffect(() => {
+    if (location.pathname.endsWith("/new")) openForm();
+  }, [location.pathname]);
   function updateForm(event) {
     setForm((current) => ({
       ...current,
@@ -199,6 +212,10 @@ export function TankManagementPage() {
     try {
       const capacity =
         form.shape === "custom" ? form.capacity : calculatedCapacity();
+      const latitudeValue = form.coordinates?.latitude ?? form.latitude;
+      const longitudeValue = form.coordinates?.longitude ?? form.longitude;
+      const latitude = latitudeValue === "" || latitudeValue == null ? null : Number(latitudeValue);
+      const longitude = longitudeValue === "" || longitudeValue == null ? null : Number(longitudeValue);
       const payload = {
         ...form,
         capacity: Number(capacity),
@@ -211,11 +228,14 @@ export function TankManagementPage() {
         currentWaterLevel: Number(form.currentWaterLevel || 0),
         minimumWaterLevel: Number(form.minimumWaterLevel || 0),
         maximumWaterLevel: Number(form.maximumWaterLevel || capacity),
-        latitude: form.latitude === "" ? null : Number(form.latitude),
-        longitude: form.longitude === "" ? null : Number(form.longitude),
+        latitude,
+        longitude,
+        coordinates: { latitude, longitude },
+        adminLocation: form.adminLocation,
+        mapAdded: Boolean(form.mapAdded || (latitude !== null && longitude !== null)),
         assignedOperatorId: form.assignedOperatorId || null,
       };
-      if (user.role === "SUPER_ADMIN" && !form._id)
+      if ((user.systemRole || user.role) === "SUPER_ADMIN" && !form._id)
         payload.organizationId = form.organizationId;
       if (form._id) await api.patch(`/tanks/${form._id}`, payload);
       else await api.post("/tanks", payload);
@@ -306,6 +326,7 @@ export function TankManagementPage() {
             ))}
           </select>
         </div>
+        <TankSatelliteViewer />
         {state.error && <p className="form-message error">{state.error}</p>}
         {state.loading ? (
           <div className="module-empty">Loading verified tank records…</div>
@@ -328,6 +349,7 @@ export function TankManagementPage() {
                     <td>
                       <strong>{tank.name}</strong>
                       <small>{tank.code}</small>
+                      <div className="mt-1"><LocationSummary value={tank}/></div>
                     </td>
                     <td>{tank.tankType}</td>
                     <td>{tank.capacity.toLocaleString()} L</td>
@@ -470,7 +492,7 @@ export function TankManagementPage() {
                 ) : (
                   <>
                     <div className="form-grid">
-                      {user.role === "SUPER_ADMIN" && !form._id && (
+                      {(user.systemRole || user.role) === "SUPER_ADMIN" && !form._id && (
                         <label>
                           Organization
                           <select
@@ -651,30 +673,12 @@ export function TankManagementPage() {
                           onChange={updateForm}
                         />
                       </label>
-                      <label>
-                        Latitude
-                        <input
-                          type="number"
-                          step="any"
-                          min="-90"
-                          max="90"
-                          name="latitude"
-                          value={form.latitude}
-                          onChange={updateForm}
+                      <div className="form-span-two">
+                        <SatelliteLocationPicker
+                          value={{ coordinates: form.coordinates, adminLocation: form.adminLocation, mapAdded: form.mapAdded }}
+                          onChange={(value) => setForm((current) => ({ ...current, ...value, latitude: value.coordinates.latitude, longitude: value.coordinates.longitude }))}
                         />
-                      </label>
-                      <label>
-                        Longitude
-                        <input
-                          type="number"
-                          step="any"
-                          min="-180"
-                          max="180"
-                          name="longitude"
-                          value={form.longitude}
-                          onChange={updateForm}
-                        />
-                      </label>
+                      </div>
                       <label>
                         Assigned operator
                         <select
@@ -882,6 +886,7 @@ export function TankDetailsPage() {
                 </dl>
               </div>
             </div>
+            {tank.mapAdded && <SatelliteLocationPicker readOnly value={{ coordinates: tank.coordinates || { latitude: tank.latitude, longitude: tank.longitude }, adminLocation: tank.adminLocation, mapAdded: true }} />}
             <div className="detail-card">
               <h3>Description</h3>
               <p>{tank.description || "No description provided."}</p>
