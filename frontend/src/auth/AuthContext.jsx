@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
+import { disconnectDashboardSocket, getDashboardSocket } from '../realtime/socket';
 
 const AuthContext = createContext(null);
 
@@ -10,6 +11,11 @@ export function AuthProvider({ children }) {
     useEffect(() => {
         api.get('/auth/me').then(({ data }) => setUser(data.user)).catch(() => setUser(null)).finally(() => setLoading(false));
     }, []);
+
+    useEffect(() => {
+        if (user) getDashboardSocket();
+        else disconnectDashboardSocket();
+    }, [user?.id, user?._id]);
 
     const value = useMemo(() => ({
         user,
