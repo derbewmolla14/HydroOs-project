@@ -199,7 +199,7 @@ export function AdminLayout({ children, title = "Dashboard" }) {
       {mobileOpen && <button className="mobile-overlay" onClick={() => setMobileOpen(false)} aria-label="Close navigation"/>}
       <div className="admin-content ml-[246px] w-[calc(100%-246px)] transition-[margin,width] duration-200">
         <header className="admin-topbar flex h-[76px] items-center border-b border-[#e4ece9] bg-white px-[clamp(20px,3vw,42px)]">
-          <button className="sidebar-toggle grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-[#dfeae6] bg-white text-[#587a77]" onClick place-items-center rounded-lg border border-[#dfeae6] bg-white text-[#587a77]"
+          <button className="sidebar-toggle grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-[#dfeae6] bg-white text-[#587a77]"
             onClick={() => isMobile ? setMobileOpen(true) : setCollapsed((value) => !value)} aria-label={isMobile ? "Open navigation menu" : "Toggle sidebar"} aria-expanded={isMobile ? mobileOpen : undefined}>
             {isMobile ? <Menu size={21}/> : collapsed ? <ChevronRight size={21}/> : <ChevronLeft size={21}/>}
           </button>
