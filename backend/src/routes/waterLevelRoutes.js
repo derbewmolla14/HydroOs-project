@@ -73,6 +73,9 @@ router.post('/', (req, res) => {
         updatedAt: new Date().toISOString()
     };
 
+    // Broadcast the newest public sensor reading to connected HydroOS dashboards.
+    req.app.get('io')?.emit('water-level:update', latestReading);
+
     return res.status(200).json({ ok: true, reading: latestReading });
 });
 
