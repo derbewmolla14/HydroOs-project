@@ -19,6 +19,7 @@ import { userRoutes } from './routes/userRoutes.js';
 import { exportRoutes } from './routes/exportRoutes.js';
 import { serviceRoutes } from './routes/serviceRoutes.js';
 import { waterLevelRoutes } from './routes/waterLevelRoutes.js';
+import { tinkercadBridgeRoutes } from './routes/tinkercadBridgeRoutes.js';
 import { waterQualityRoutes } from './routes/waterQualityRoutes.js';
 import { fieldAssessmentRoutes } from './routes/fieldAssessmentRoutes.js';
 import { sourceRoutes } from './routes/sourceRoutes.js';
@@ -47,7 +48,7 @@ export function createApp(io) {
             return res.status(401).json({ ok: false, message: 'Invalid Tinkercad bridge token.' });
         }
         return next();
-    }, waterLevelRoutes);
+    }, tinkercadBridgeRoutes);
     const corsOptions = {
         origin(origin, callback) {
             if (!origin || env.clientOrigins.includes(origin)) return callback(null, true);
