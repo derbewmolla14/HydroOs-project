@@ -779,123 +779,151 @@ export function TankManagementPage() {
 export function TankDetailsPage() {
   const { user } = useAuth();
   const [state, setState] = useState({ tank: null, loading: true, error: "" });
+  const [readings, setReadings] = useState([]);
+  const [connection, setConnection] = useState({ circuitUrl: "", sensorHeightCm: "", enabled: false });
+  const [savingConnection, setSavingConnection] = useState(false);
+  const [connectionMessage, setConnectionMessage] = useState("");
+  const [historyError, setHistoryError] = useState("");
   const id = window.location.pathname.split("/").pop();
+  const canManage = ["SUPER_ADMIN", "ORGANIZATION_ADMIN", "SUB_ADMIN"].includes(user?.systemRole || user?.role);
+
+  async function loadReadings() {
+    try {
+      const { data } = await api.get(`/tanks/${id}/tinkercad/readings`, { params: { limit: 100 } });
+      setReadings(data.readings || []);
+      setHistoryError("");
+    } catch (error) {
+      setHistoryError(error.response?.data?.message || "Could not load sensor history.");
+    }
+  }
+
   useEffect(() => {
-    api
-      .get(`/tanks/${id}`)
-      .then(({ data }) =>
-        setState({ tank: data.tank, loading: false, error: "" }),
-      )
-      .catch((error) =>
-        setState({
-          tank: null,
-          loading: false,
-          error: error.response?.data?.message || "Tank could not be loaded.",
-        }),
-      );
+    api.get(`/tanks/${id}`)
+      .then(({ data }) => {
+        const currentTank = data.tank;
+        setState({ tank: currentTank, loading: false, error: "" });
+        const config = currentTank.tinkercadConnection || {};
+        setConnection({ circuitUrl: config.circuitUrl || "", sensorHeightCm: config.sensorHeightCm || "", enabled: Boolean(config.enabled) });
+      })
+      .catch((error) => setState({ tank: null, loading: false, error: error.response?.data?.message || "Tank could not be loaded." }));
+    loadReadings();
+    const timer = window.setInterval(loadReadings, 5000);
+    return () => window.clearInterval(timer);
   }, [id]);
+
+  async function saveConnection(event) {
+    event.preventDefault();
+    setSavingConnection(true);
+    setConnectionMessage("");
+    try {
+      const { data } = await api.patch(`/tanks/${id}/tinkercad`, {
+        ...connection,
+        sensorHeightCm: Number(connection.sensorHeightCm),
+      });
+      setConnection(data.tinkercadConnection);
+      setConnectionMessage("Tinkercad settings saved.");
+      setState((current) => ({ ...current, tank: { ...current.tank, tinkercadConnection: data.tinkercadConnection } }));
+    } catch (error) {
+      setConnectionMessage(error.response?.data?.message || "Could not save Tinkercad settings.");
+    } finally {
+      setSavingConnection(false);
+    }
+  }
+
   const tank = state.tank;
   const dimensions = tank?.dimensions || {};
-  const dimensionLabels = {
-    diameter: "Diameter",
-    length: "Length",
-    width: "Width",
-    height: "Height",
-  };
-  const dimensionText = Object.entries(dimensionLabels)
-    .filter(([key]) => dimensions[key])
-    .map(([key, label]) => `${label}: ${dimensions[key]} m`)
-    .join(" · ");
+  const dimensionLabels = { diameter: "Diameter", length: "Length", width: "Width", height: "Height" };
+  const dimensionText = Object.entries(dimensionLabels).filter(([key]) => dimensions[key]).map(([key, label]) => `${label}: ${dimensions[key]} m`).join(" · ");
+  const latest = readings[readings.length - 1];
+  const percent = Number(latest?.waterPercent ?? 0);
+  const chartPoints = readings.map((reading, index) => {
+    const x = readings.length > 1 ? index / (readings.length - 1) * 100 : 50;
+    return `${x},${100 - Number(reading.waterPercent || 0)}`;
+  }).join(" ");
+  const pieStyle = { background: `conic-gradient(#0d9488 ${percent}%, #e2e8f0 0)` };
+
   return (
     <AdminLayout title="Tank details">
       <section className="module-page tank-page">
-        <button className="back-link" onClick={() => window.history.back()}>
-          ← Back to tanks
-        </button>
-        {state.loading && (
-          <div className="module-empty">Loading tank details…</div>
-        )}
+        <button className="back-link" onClick={() => window.history.back()}>← Back to tanks</button>
+        {state.loading && <div className="module-empty">Loading tank details…</div>}
         {state.error && <p className="form-message error">{state.error}</p>}
         {tank && (
           <>
             <div className="module-header">
               <div>
-                <p className="dashboard-kicker">
-                  <Droplets size={15} /> Tank registry
-                </p>
+                <p className="dashboard-kicker"><Droplets size={15} /> Tank registry</p>
                 <h1>{tank.name}</h1>
-                <p>
-                  {tank.code} · {tank.location || "Location not specified"}
-                </p>
+                <p>{tank.code} · {tank.location || "Location not specified"}</p>
               </div>
-              <span className={`status-pill ${tank.status}`}>
-                {tank.status}
-              </span>
+              <span className={`status-pill ${tank.status}`}>{tank.status}</span>
             </div>
             <div className="tank-detail-grid">
               <div className="water-level-card">
-                <div className="water-level-visual">
-                  <div
-                    style={{
-                      height: `${Math.min(tank.waterLevelPercentage, 100)}%`,
-                    }}
-                  />
-                </div>
+                <div className="water-level-visual"><div style={{ height: `${Math.min(tank.waterLevelPercentage || 0, 100)}%` }} /></div>
                 <div>
                   <span>Current water level</span>
-                  <strong>
-                    {tank.remainingWaterVolume.toLocaleString()} L
-                  </strong>
-                  <small>
-                    {tank.waterLevelPercentage}% of{" "}
-                    {tank.maximumWaterLevel?.toLocaleString() ||
-                      tank.capacity.toLocaleString()}{" "}
-                    L maximum
-                  </small>
+                  <strong>{Number(tank.remainingWaterVolume || 0).toLocaleString()} L</strong>
+                  <small>{tank.waterLevelPercentage || 0}% of {(tank.maximumWaterLevel || tank.capacity || 0).toLocaleString()} L maximum</small>
                 </div>
               </div>
               <div className="detail-card">
                 <h3>Tank information</h3>
                 <dl>
-                  <dt>Shape</dt>
-                  <dd>{tank.shape || "Not specified"}</dd>
-                  <dt>Measurements</dt>
-                  <dd>{dimensionText || "Not specified"}</dd>
-                  <dt>Tank type</dt>
-                  <dd>{tank.tankType}</dd>
-                  <dt>Capacity</dt>
-                  <dd>{tank.capacity.toLocaleString()} L</dd>
-                  <dt>Minimum level</dt>
-                  <dd>{tank.minimumWaterLevel.toLocaleString()} L</dd>
-                  <dt>Installation date</dt>
-                  <dd>
-                    {tank.installationDate
-                      ? new Date(tank.installationDate).toLocaleDateString()
-                      : "Not specified"}
-                  </dd>
-                  <dt>Assigned operator</dt>
-                  <dd>
-                    {tank.assignedOperatorId
-                      ? `${tank.assignedOperatorId.firstname} ${tank.assignedOperatorId.lastname}`
-                      : "Unassigned"}
-                  </dd>
-                  <dt>Coordinates</dt>
-                  <dd>
-                    {tank.latitude ?? "—"}, {tank.longitude ?? "—"}
-                  </dd>
+                  <dt>Shape</dt><dd>{tank.shape || "Not specified"}</dd>
+                  <dt>Measurements</dt><dd>{dimensionText || "Not specified"}</dd>
+                  <dt>Tank type</dt><dd>{tank.tankType}</dd>
+                  <dt>Capacity</dt><dd>{Number(tank.capacity || 0).toLocaleString()} L</dd>
+                  <dt>Minimum level</dt><dd>{Number(tank.minimumWaterLevel || 0).toLocaleString()} L</dd>
+                  <dt>Installation date</dt><dd>{tank.installationDate ? new Date(tank.installationDate).toLocaleDateString() : "Not specified"}</dd>
+                  <dt>Assigned operator</dt><dd>{tank.assignedOperatorId ? `${tank.assignedOperatorId.firstname} ${tank.assignedOperatorId.lastname}` : "Unassigned"}</dd>
+                  <dt>Coordinates</dt><dd>{tank.latitude ?? "—"}, {tank.longitude ?? "—"}</dd>
                 </dl>
               </div>
             </div>
             {tank.mapAdded && <SatelliteLocationPicker readOnly value={{ coordinates: tank.coordinates || { latitude: tank.latitude, longitude: tank.longitude }, adminLocation: tank.adminLocation, mapAdded: true }} />}
             <div className="detail-card">
-              <h3>Description</h3>
-              <p>{tank.description || "No description provided."}</p>
-              <small>
-                Last measured:{" "}
-                {tank.lastMeasuredAt
-                  ? new Date(tank.lastMeasuredAt).toLocaleString()
-                  : "Not recorded"}
-              </small>
+              <h3>Tinkercad sensor connection</h3>
+              <p>HC-SR04 ultrasonic sensor · readings are stored for this tank only.</p>
+              <form onSubmit={saveConnection} className="tank-tinkercad-form">
+                <label>Circuit URL
+                  <input type="url" value={connection.circuitUrl} placeholder="https://www.tinkercad.com/things/…" disabled={!canManage} onChange={(event) => setConnection((current) => ({ ...current, circuitUrl: event.target.value }))} />
+                </label>
+                <label>Sensor measurement height (cm)
+                  <input type="number" min="1" step="any" value={connection.sensorHeightCm} placeholder="Measure sensor to tank bottom" disabled={!canManage} onChange={(event) => setConnection((current) => ({ ...current, sensorHeightCm: event.target.value }))} />
+                </label>
+                <label className="tank-tinkercad-toggle">
+                  <input type="checkbox" checked={connection.enabled} disabled={!canManage} onChange={(event) => setConnection((current) => ({ ...current, enabled: event.target.checked }))} />
+                  Enable sensor connection
+                </label>
+                {canManage && <button className="module-action-button" type="submit" disabled={savingConnection}>{savingConnection ? "Saving…" : "Save connection"}</button>}
+                {connection.circuitUrl && <a href={connection.circuitUrl} target="_blank" rel="noreferrer">Open circuit in Tinkercad ↗</a>}
+                {connectionMessage && <p className="form-message">{connectionMessage}</p>}
+              </form>
+              <p className="tank-tinkercad-help">To send live readings, install the HydroOS Tinkercad bridge userscript and configure its Tank ID, bridge token, and sensor height. The circuit URL alone does not stream data.</p>
+            </div>
+            <div className="detail-card">
+              <div className="module-header"><div><h3>Live water monitoring</h3><p>{latest ? `Last reading: ${new Date(latest.measuredAt).toLocaleString()}` : "Waiting for the first Tinkercad reading…"}</p></div><span className={`status-pill ${latest ? "active" : "suspended"}`}>{latest ? "Receiving data" : "No readings"}</span></div>
+              <div className="tank-analytics-grid">
+                <div className="tank-analytics-metric"><span>Water level</span><strong>{latest ? `${Number(latest.waterPercent).toFixed(1)}%` : "—"}</strong></div>
+                <div className="tank-analytics-metric"><span>Distance</span><strong>{latest ? `${Number(latest.distanceCm).toFixed(1)} cm` : "—"}</strong></div>
+                <div className="tank-analytics-metric"><span>Water depth</span><strong>{latest ? `${Number(latest.waterLevelCm).toFixed(1)} cm` : "—"}</strong></div>
+                <div className="tank-analytics-metric"><span>Estimated volume</span><strong>{latest ? `${Number(latest.waterVolumeLiters || 0).toLocaleString()} L` : "—"}</strong></div>
+              </div>
+              <div className="tank-analytics-grid">
+                <div className="tank-chart-card"><h4>Water level trend</h4>
+                  {readings.length ? <svg viewBox="0 0 100 100" role="img" aria-label="Water level percentage history" preserveAspectRatio="none"><polyline points={chartPoints} fill="none" stroke="#0d9488" strokeWidth="2.5" vectorEffect="non-scaling-stroke" /></svg> : <p>No history yet.</p>}
+                </div>
+                <div className="tank-chart-card tank-pie-card"><h4>Filled vs. empty</h4><div className="tank-pie" style={pieStyle}><span>{latest ? `${percent.toFixed(1)}%` : "—"}</span></div><small>Filled {latest ? percent.toFixed(1) : 0}% · Empty {latest ? (100 - percent).toFixed(1) : 100}%</small></div>
+              </div>
+              <div className="tank-chart-card"><h4>Recent readings</h4>
+                {historyError && <p className="form-message error">{historyError}</p>}
+                {readings.length ? <div className="tank-reading-list">{readings.slice(-12).reverse().map((reading) => <div key={reading._id}><span>{new Date(reading.measuredAt).toLocaleString()}</span><strong>{Number(reading.waterPercent).toFixed(1)}%</strong><small>{Number(reading.distanceCm).toFixed(1)} cm</small></div>)}</div> : <p>Connect the sensor to populate live analytics.</p>}
+              </div>
+            </div>
+            <div className="detail-card">
+              <h3>Description</h3><p>{tank.description || "No description provided."}</p>
+              <small>Last measured: {tank.lastMeasuredAt ? new Date(tank.lastMeasuredAt).toLocaleString() : "Not recorded"}</small>
             </div>
           </>
         )}
