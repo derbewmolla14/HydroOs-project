@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HydroOS Tinkercad Serial Bridge
 // @namespace    https://hydroos.app/
-// @version      1.0.0
+// @version      2.0.0
 // @description  Forwards HC-SR04 distance readings from Tinkercad Serial Monitor to HydroOS.
 // @match        https://www.tinkercad.com/*
 // @grant        none
@@ -14,8 +14,9 @@
 
   const CONFIG = {
     endpoint: "https://hydroos-project-wvgd.onrender.com/api/tank-readings",
+    tankId: "PASTE_TANK_ID_FROM_HYDROOS_HERE",
     bridgeToken: "PASTE_YOUR_TINKERCAD_BRIDGE_TOKEN_HERE",
-    tankHeightCm: 120,
+    tankHeightCm: 120, // Must match the sensor-to-tank-bottom distance saved in HydroOS.
     pollIntervalMs: 2000,
     // Inspect Serial Monitor in DevTools and set a selector if auto-detection fails.
     selector: null,
@@ -38,7 +39,7 @@
       const elements = [...document.querySelectorAll(selector)];
       const found = elements.find((element) => {
         const text = element.innerText || element.textContent || "";
-        return /(?:^|\n)\s*\d+(?:\.\d+)?\s*(?:cm)?\s*(?:\n|$)/im.test(text);
+        return /distance\s*[:=]?\s*\d+(?:\.\d+)?\s*cm/i.test(text);
       });
       if (found) return found;
     }
@@ -48,8 +49,8 @@
   function parseLatestDistance(text) {
     const lines = String(text || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
     for (let index = lines.length - 1; index >= 0; index -= 1) {
-      const match = lines[index].match(/^(\d+(?:\.\d+)?)\s*(?:cm)?$/i)
-        || lines[index].match(/^distance\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(?:cm)?$/i);
+      const match = lines[index].match(/^distance\s*[:=]?\s*(\d+(?:\.\d+)?)\s*cm$/i)
+        || lines[index].match(/^(\d+(?:\.\d+)?)\s*(?:cm)?$/i);
       if (match) {
         const value = Number(match[1]);
         if (Number.isFinite(value) && value >= 0 && value <= CONFIG.tankHeightCm) return value;
@@ -59,7 +60,7 @@
   }
 
   async function sendReading(distanceCm) {
-    if (busy || distanceCm === lastSentDistance) return;
+    if (busy || !/^[a-f0-9]{24}$/i.test(CONFIG.tankId) || distanceCm === lastSentDistance) return;
     busy = true;
     try {
       const response = await fetch(CONFIG.endpoint, {
@@ -70,6 +71,7 @@
           "X-HydroOS-Bridge-Token": CONFIG.bridgeToken,
         },
         body: JSON.stringify({
+          tank_id: CONFIG.tankId,
           distance_cm: distanceCm,
           tank_height_cm: CONFIG.tankHeightCm,
           source: "Tinkercad Serial Monitor",
