@@ -7,7 +7,7 @@ import {
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext";
 import { api } from "../../api";
-import { io } from "socket.io-client";
+import { getDashboardSocket } from "../../realtime/socket";
 
 const accessRoles = ["SUPER_ADMIN", "ORGANIZATION_ADMIN", "SUB_ADMIN"];
 const navigation = [
@@ -110,12 +110,11 @@ export function AdminLayout({ children, title = "Dashboard" }) {
 
   useEffect(() => {
     api.get("/notifications").then(({ data }) => setUnread(data.unread)).catch(() => {});
-    const socket = io("/", { withCredentials: true, transports: ["websocket", "polling"] });
+    const socket = getDashboardSocket();
     const onNotification = () => setUnread((value) => value + 1);
     socket.on("notification:new", onNotification);
     return () => {
       socket.off("notification:new", onNotification);
-      socket.disconnect();
     };
   }, []);
 
