@@ -3,6 +3,8 @@ import { locationFields } from './locationSchema.js';
 
 const fieldAssessmentSchema = new mongoose.Schema({
     organizationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', required: true, index: true },
+    assessmentType: { type: String, trim: true, maxlength: 120, default: 'Water Tank / Source Inspection' },
+    assessmentDetails: { type: String, trim: true, maxlength: 10000, default: '' },
     siteName: { type: String, required: true, trim: true, maxlength: 200 },
     sourceType: { type: String, enum: ['Spring', 'Borehole/Handpump', 'Piped Scheme', 'Water Tank', 'Other'], required: true },
     ...locationFields,
