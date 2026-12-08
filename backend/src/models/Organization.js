@@ -13,6 +13,16 @@ const organizationSchema = new mongoose.Schema({
     longitude: Number,
     contact: { phone: String, email: String, website: String },
     status: { type: String, enum: ['active', 'suspended', 'deactivated'], default: 'active' },
+    settings: {
+        tinkercadDemo: {
+            viewerEnabled: { type: Boolean, default: false },
+            active: { type: Boolean, default: false },
+            url: { type: String, default: '' },
+            updatedBy: { type: String, default: null },
+            updatedAt: { type: Date, default: null },
+            readings: { type: [mongoose.Schema.Types.Mixed], default: [] }
+        }
+    },
     subscription: {
         plan: { type: String, default: 'starter' },
         status: { type: String, enum: ['trialing', 'active', 'suspended', 'cancelled'], default: 'trialing' },
