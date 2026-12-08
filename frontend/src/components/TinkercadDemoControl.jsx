@@ -5,7 +5,6 @@ const STORAGE_KEY = "hydroos:tinkercad-demo:v1";
 const readSaved = () => {
   try { return JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "{}"); } catch { return {}; }
 };
-const initial = readSaved();
 
 function makeReading(previous = {}) {
   const drift = (value, range, min, max) => Math.max(min, Math.min(max, Number((value + (Math.random() - 0.5) * range).toFixed(1))));
@@ -29,10 +28,10 @@ function MiniLine({ values, color = "#0d9488" }) {
 }
 
 export function TinkercadDemoControl({ section = "HydroOS" }) {
-  const [url, setUrl] = useState(initial.url || DEFAULT_CIRCUIT);
-  const [sessionOpen, setSessionOpen] = useState(Boolean(initial.sessionOpen));
-  const [demoOn, setDemoOn] = useState(Boolean(initial.demoOn));
-  const [history, setHistory] = useState(Array.isArray(initial.history) ? initial.history : []);
+  const [url, setUrl] = useState(() => readSaved().url || DEFAULT_CIRCUIT);
+  const [sessionOpen, setSessionOpen] = useState(() => Boolean(readSaved().sessionOpen));
+  const [demoOn, setDemoOn] = useState(() => Boolean(readSaved().demoOn));
+  const [history, setHistory] = useState(() => { const saved = readSaved(); return Array.isArray(saved.history) ? saved.history : []; });
   const [notice, setNotice] = useState("");
   const [popup, setPopup] = useState(null);
 
