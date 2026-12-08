@@ -29,6 +29,15 @@ export function getDashboardSocket() {
   return dashboardSocket;
 }
 
+export function reconnectDashboardSocket() {
+  if (!dashboardSocket) return getDashboardSocket();
+  // Preserve all module listeners while forcing a new handshake with the
+  // rotated HttpOnly access cookie.
+  dashboardSocket.disconnect();
+  dashboardSocket.connect();
+  return dashboardSocket;
+}
+
 export function disconnectDashboardSocket() {
   if (!dashboardSocket) return;
   dashboardSocket.removeAllListeners();
