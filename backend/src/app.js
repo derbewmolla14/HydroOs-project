@@ -25,6 +25,7 @@ import { tinkercadBridgeRoutes } from './routes/tinkercadBridgeRoutes.js';
 import { waterQualityRoutes } from './routes/waterQualityRoutes.js';
 import { fieldAssessmentRoutes } from './routes/fieldAssessmentRoutes.js';
 import { sourceRoutes } from './routes/sourceRoutes.js';
+import { tinkercadDemoRoutes } from './routes/tinkercadDemoRoutes.js';
 
 const currentFile = fileURLToPath(import.meta.url);
 const srcDirectory = path.dirname(currentFile);
@@ -76,6 +77,7 @@ export function createApp(io) {
     apiV1.use('/auth', authRoutes);
     apiV1.use('/organizations', organizationRoutes);
     apiV1.use('/users', userRoutes);
+    apiV1.use('/tinkercad-demo', tinkercadDemoRoutes);
     apiV1.use('/dashboard', dashboardRoutes);
     apiV1.use('/tanks', tankRoutes);
     apiV1.use('/devices', deviceRoutes);
