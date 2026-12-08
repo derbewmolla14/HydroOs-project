@@ -4,10 +4,11 @@ import { Tank } from '../models/Tank.js';
 import { Device } from '../models/Device.js';
 import { Organization } from '../models/Organization.js';
 import { DeviceReading } from '../models/DeviceReading.js';
+import { TinkercadReading } from '../models/TinkercadReading.js';
 
 const safeUserFields = ['username','firstname','lastname','email','phone','role','status','permissions','organizationId','lastLoginAt','lastActivityAt','createdAt'];
 const tankFields = ['name','code','tankType','shape','capacity','currentWaterLevel','minimumWaterLevel','maximumWaterLevel','status','location','latitude','longitude','adminLocation','installationDate','lastMeasuredAt','organizationId','assignedOperatorId','createdAt'];
-const deviceFields = ['identifier','name','deviceType','serviceType','protocol','firmwareVersion','status','lastSeenAt','lastHeartbeatAt','organizationId','tankId','metadata','createdAt'];
+const deviceFields = ['identifier','name','deviceType','serviceType','protocol','firmwareVersion','status','lastSeenAt','lastHeartbeatAt','organizationId','tankId','createdAt'];
 
 function pick(row, fields) {
   return Object.fromEntries(fields.map((field) => [field, row[field] instanceof Date ? row[field].toISOString() : row[field] ?? '']));
@@ -53,8 +54,8 @@ export async function buildAssetsExport({ user, organizationId, generatedBy }) {
   const deviceFilter = { ...scope };
   if (user.role === 'OPERATOR') deviceFilter.tankId = { $in: tanks.map((t) => t._id) };
   const devices = await Device.find(deviceFilter).select(deviceFields.join(' ')).limit(10000).lean();
-  const orgs = user.role === 'SUPER_ADMIN' ? await Organization.find(scope).select('name code type region zone woreda status subscription').limit(5000).lean() : [];
-  const serviceRows = orgs.flatMap((o) => (o.subscription?.modules || []).map((module) => ({ organization: o.name, organizationCode: o.code, region: o.region, zone: o.zone, woreda: o.woreda, module, subscriptionStatus: o.subscription?.status, organizationStatus: o.status })));
+  const orgs = await Organization.find(scope).select('name code type region zone woreda status subscription').limit(5000).lean();
+  const serviceRows = user.role === 'OPERATOR' ? (user.allowedServices || []).map((module) => ({ organizationId: user.organizationId, module, access: 'assigned to operator' })) : orgs.flatMap((o) => (o.subscription?.modules || []).map((module) => ({ organization: o.name, organizationCode: o.code, region: o.region, zone: o.zone, woreda: o.woreda, module, subscriptionStatus: o.subscription?.status, organizationStatus: o.status })));
   return makeWorkbook('HydroOS Products, Assets and Services Export', { generatedAt: new Date(), exportedBy: generatedBy, exportedRole: user.role, scope: organizationId || (user.role === 'SUPER_ADMIN' ? 'All organizations' : user.organizationId), tanks: tanks.length, devices: devices.length, organizations: orgs.length }, {
     Tanks: tanks.map((t) => pick(t, tankFields)),
     Devices: devices.map((d) => pick(d, deviceFields)),
@@ -72,12 +73,13 @@ export async function buildTankExport({ user, tankId, from, to, generatedBy }) {
   const end = to ? new Date(`${to}T23:59:59.999Z`) : new Date();
   const start = from ? new Date(`${from}T00:00:00.000Z`) : new Date(end.getTime() - 30 * 86400000);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start >= end || end-start > 366*86400000) throw Object.assign(new Error('Invalid export date range (maximum one year).'), { statusCode: 400 });
-  const [readings, devices] = await Promise.all([
+  const [readings, tinkercadReadings, devices] = await Promise.all([
     DeviceReading.find({ organizationId:tank.organizationId, tankId:tank._id, measuredAt:{$gte:start,$lte:end} }).sort({measuredAt:1}).limit(20000).lean(),
+    TinkercadReading.find({ organizationId:tank.organizationId, tankId:tank._id, measuredAt:{$gte:start,$lte:end} }).sort({measuredAt:1}).limit(20000).lean(),
     Device.find({ organizationId:tank.organizationId, tankId:tank._id }).select(deviceFields.join(' ')).limit(1000).lean()
   ]);
-  const readingRows = readings.map((r) => ({ measuredAt:r.measuredAt, waterLevel:r.waterLevel, waterVolume:r.waterVolume, flowRate:r.flowRate, soilMoisture:r.soilMoisture, temperature:r.temperature, ph:r.ph, turbidity:r.turbidity, electricalConductivity:r.electricalConductivity, batteryLevel:r.batteryLevel, deviceId:r.deviceId?.toString() || '' }));
-  return makeWorkbook('HydroOS Selected Tank Data Export', { generatedAt:new Date(), exportedBy:generatedBy, exportedRole:user.role, tankName:tank.name, tankCode:tank.code, capacityLiters:tank.capacity, currentWaterLevelLiters:tank.currentWaterLevel, status:tank.status, location:tank.location, zone:tank.adminLocation?.zone, woreda:tank.adminLocation?.woreda, dateFrom:start, dateTo:end, readings:readings.length }, {
+  const readingRows = [...readings.map((r) => ({ measuredAt:r.measuredAt, source:'Device telemetry', waterLevel:r.waterLevel, waterVolume:r.waterVolume, flowRate:r.flowRate, soilMoisture:r.soilMoisture, temperature:r.temperature, ph:r.ph, turbidity:r.turbidity, electricalConductivity:r.electricalConductivity, batteryLevel:r.batteryLevel, deviceId:r.deviceId?.toString() || '' })), ...tinkercadReadings.map((r) => ({ measuredAt:r.measuredAt, source:r.source || 'Tinkercad', distanceCm:r.distanceCm, waterLevelCm:r.waterLevelCm, waterPercent:r.waterPercent, waterVolumeLiters:r.waterVolumeLiters }))].sort((a,b)=>new Date(a.measuredAt)-new Date(b.measuredAt));
+  return makeWorkbook('HydroOS Selected Tank Data Export', { generatedAt:new Date(), exportedBy:generatedBy, exportedRole:user.role, tankName:tank.name, tankCode:tank.code, capacityLiters:tank.capacity, currentWaterLevelLiters:tank.currentWaterLevel, status:tank.status, location:tank.location, zone:tank.adminLocation?.zone, woreda:tank.adminLocation?.woreda, dateFrom:start, dateTo:end, readings:readingRows.length, deviceReadings:readings.length, tinkercadReadings:tinkercadReadings.length }, {
     Tank: [pick(tank,tankFields)],
     Devices: devices.map((d)=>pick(d,deviceFields)),
     Readings: readingRows
