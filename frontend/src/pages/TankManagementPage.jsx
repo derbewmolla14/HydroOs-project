@@ -80,6 +80,8 @@ export function TankManagementPage() {
     search: "",
     status: "",
     tankType: "",
+    zone: "",
+    woreda: "",
     page: 1,
   });
   const [operators, setOperators] = useState([]);
@@ -111,7 +113,7 @@ export function TankManagementPage() {
   }
   useEffect(() => {
     loadTanks();
-  }, [query.search, query.status, query.tankType, query.page]);
+  }, [query.search, query.status, query.tankType, query.zone, query.woreda, query.page]);
   useEffect(() => {
     if (canManage)
       api
@@ -325,6 +327,18 @@ export function TankManagementPage() {
               </option>
             ))}
           </select>
+          <input
+            value={query.zone}
+            onChange={(event) => updateQuery("zone", event.target.value)}
+            placeholder="Filter by zone"
+            aria-label="Filter tanks by zone"
+          />
+          <input
+            value={query.woreda}
+            onChange={(event) => updateQuery("woreda", event.target.value)}
+            placeholder="Filter by woreda"
+            aria-label="Filter tanks by woreda"
+          />
         </div>
         <TankSatelliteViewer />
         {state.error && <p className="form-message error">{state.error}</p>}
