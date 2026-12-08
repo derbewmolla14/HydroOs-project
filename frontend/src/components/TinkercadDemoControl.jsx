@@ -33,7 +33,9 @@ export function TinkercadDemoControl({ section = "HydroOS" }) {
   const [demoOn, setDemoOn] = useState(() => Boolean(readSaved().demoOn));
   const [history, setHistory] = useState(() => { const saved = readSaved(); return Array.isArray(saved.history) ? saved.history : []; });
   const [notice, setNotice] = useState("");
-  const [popup, setPopup] = useState(null);
+  const [popup, setPopup] = useState(() => {
+    try { return window.__hydroosTinkercadPopup || null; } catch { return null; }
+  });
 
   useEffect(() => {
     try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ url, sessionOpen, demoOn, history: history.slice(-30) })); } catch {}
@@ -48,10 +50,12 @@ export function TinkercadDemoControl({ section = "HydroOS" }) {
   }, [demoOn]);
 
   useEffect(() => {
-    if (!popup || !sessionOpen) return undefined;
+    const activePopup = popup || window.__hydroosTinkercadPopup || null;
+    if (!activePopup || !sessionOpen) return undefined;
     const timer = window.setInterval(() => {
       try {
-        if (popup.closed) {
+        if (activePopup.closed) {
+          window.__hydroosTinkercadPopup = null;
           setPopup(null);
           setSessionOpen(false);
           setDemoOn(false);
@@ -78,6 +82,7 @@ export function TinkercadDemoControl({ section = "HydroOS" }) {
       setNotice("Your browser blocked the popup. Allow popups for HydroOS, then try again.");
       return;
     }
+    window.__hydroosTinkercadPopup = opened;
     setPopup(opened);
     setSessionOpen(true);
     setDemoOn(true);
@@ -88,7 +93,9 @@ export function TinkercadDemoControl({ section = "HydroOS" }) {
   function stop() {
     setDemoOn(false);
     setSessionOpen(false);
-    if (popup && !popup.closed) { try { popup.close(); } catch {} }
+    const activePopup = popup || window.__hydroosTinkercadPopup;
+    if (activePopup && !activePopup.closed) { try { activePopup.close(); } catch {} }
+    window.__hydroosTinkercadPopup = null;
     setPopup(null);
     setNotice("Demo simulation stopped. Existing hardware telemetry remains available.");
   }
