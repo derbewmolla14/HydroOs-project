@@ -31,6 +31,8 @@ router.get('/', requireRoles('SUPER_ADMIN', 'ORGANIZATION_ADMIN', 'SUB_ADMIN', '
         if (req.user.role === 'OPERATOR') filter.$or = [{ assignedOperatorId: req.user.id }, { assignedUserIds: req.user.id }];
         if (req.query.status && ['active', 'suspended', 'deactivated'].includes(req.query.status)) filter.status = req.query.status;
         if (req.query.tankType) filter.tankType = req.query.tankType;
+        if (req.query.zone?.trim()) filter['adminLocation.zone'] = { $regex: req.query.zone.trim(), $options: 'i' };
+        if (req.query.woreda?.trim()) filter['adminLocation.woreda'] = { $regex: req.query.woreda.trim(), $options: 'i' };
         if (req.query.search?.trim()) filter.$or = [{ name: { $regex: req.query.search.trim(), $options: 'i' } }, { code: { $regex: req.query.search.trim(), $options: 'i' } }, { location: { $regex: req.query.search.trim(), $options: 'i' } }];
         const [tanks, total] = await Promise.all([Tank.find(filter).populate('assignedOperatorId', 'firstname lastname email').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean({ virtuals: true }), Tank.countDocuments(filter)]);
         res.json({ success: true, tanks: tanks.map(serializeTank), pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
