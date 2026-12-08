@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FileText, FileSpreadsheet, RefreshCw } from "lucide-react";
+import { FileText, FileSpreadsheet, RefreshCw, Printer } from "lucide-react";
 import { api } from "../api";
 import { AdminLayout } from "../layouts/AdminLayout";
 
@@ -17,6 +17,7 @@ export function ReportsPage() {
     to: dateValue(),
     readingStatus: "",
   });
+  const [sections, setSections] = useState(["summary", "levels", "quality"]);
   const [report, setReport] = useState({
     readings: [],
     tank: null,
@@ -70,7 +71,7 @@ export function ReportsPage() {
       }));
     try {
       const response = await api.get("/exports/tank-history", {
-        params: { ...filters, format },
+        params: { ...filters, format, sections: sections.join(",") },
         responseType: "blob",
       });
       const url = URL.createObjectURL(response.data);
@@ -95,7 +96,7 @@ export function ReportsPage() {
         <div className="module-header">
           <div>
             <p className="dashboard-kicker">HydroOS reporting</p>
-            <h1>Tank history export</h1>
+            <h1>Water monitoring reports</h1>
             <p>
               Review authorized tank readings and download a professional
               report.
@@ -184,6 +185,7 @@ export function ReportsPage() {
                 </button>
               </div>
             </div>
+            <fieldset className="mb-4 rounded-xl border border-[#e0ebe7] bg-white p-4"><legend className="px-1 text-sm font-bold text-[#315b59]">Choose Excel sections</legend><div className="flex flex-wrap gap-4 text-sm text-[#58756e]">{[["summary","Tank summary"],["levels","Tank level history"],["quality","Water quality metrics"]].map(([value,label])=><label key={value} className="flex items-center gap-2"><input type="checkbox" checked={sections.includes(value)} onChange={() => setSections(current => current.includes(value) ? current.filter(item => item !== value) : [...current,value])}/>{label}</label>)}</div><p className="mt-2 text-xs text-[#78918e]">Field assessment summaries, irrigation data and critical alerts are not yet available from this tank-history export endpoint.</p></fieldset>
             <div className="tank-table-wrap">
               <table className="tank-management-table">
                 <thead>
