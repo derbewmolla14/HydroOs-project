@@ -37,6 +37,8 @@ router.post('/', requireRoles(...writers), async (req, res, next) => {
         if (!organizationId || !hasTenantAccess(req.user, String(organizationId))) return res.status(403).json({ success: false, message: 'Organization access denied.' });
         const location = normalizeLocationInput(req.body);
         const values = {
+            assessmentType: req.body.assessmentType,
+            assessmentDetails: req.body.assessmentDetails,
             siteName: req.body.siteName, sourceType: req.body.sourceType,
             ...location,
             infrastructureStatus: req.body.infrastructureStatus,
