@@ -84,6 +84,11 @@ export function App() {
               <Route path="/irrigation/valves" element={<AdminModulePage />} />
               <Route path="/irrigation/schedules" element={<AdminModulePage />} />
               <Route path="/irrigation/history" element={<AdminModulePage />} />
+              <Route path="/irrigation/zones" element={<AdminModulePage />} />
+              <Route path="/irrigation/soil-moisture" element={<AdminModulePage />} />
+              <Route path="/irrigation/soil-moisture/sensors" element={<AdminModulePage />} />
+              <Route path="/irrigation/soil-moisture/history" element={<AdminModulePage />} />
+              <Route path="/irrigation/soil-moisture/thresholds" element={<AdminModulePage />} />
             </Route>
             <Route element={<ProtectedRoute serviceType="soil_moisture" />}>
               <Route path="/soil-moisture" element={<AdminModulePage />} />
