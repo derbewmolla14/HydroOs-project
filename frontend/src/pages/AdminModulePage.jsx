@@ -6,14 +6,12 @@ import { getDashboardSocket } from "../realtime/socket";
 import { AdminLayout } from "../layouts/AdminLayout";
 
 const modules = {
-  tanks: { title: "Water Tanks", paths: [["Overview", "/tanks"], ["Water Level", "/tanks/level"], ["Tank Status", "/tanks/status"], ["Tank History", "/tanks/history"]] },
-  irrigation: { title: "Irrigation Control", paths: [["Overview", "/irrigation"], ["Zones", "/irrigation/zones"], ["Zone Schedules", "/irrigation/schedules"], ["Valve Control", "/irrigation/valves"], ["Irrigation History", "/irrigation/history"]] },
-  irrigationSoil: { title: "Irrigation Control · Soil Moisture", paths: [["Soil Moisture Overview", "/irrigation/soil-moisture"], ["Soil Moisture Sensors", "/irrigation/soil-moisture/sensors"], ["Moisture History", "/irrigation/soil-moisture/history"], ["Moisture Thresholds", "/irrigation/soil-moisture/thresholds"]] },
-  soil: { title: "Soil Moisture", paths: [["Overview", "/soil-moisture"], ["Current Sensors", "/soil-moisture/sensors"], ["Threshold Settings", "/soil-moisture/thresholds"], ["Moisture History", "/soil-moisture/history"]] },
-  sources: { title: "Water Sources", paths: [["Overview", "/water-sources"]] },
+  tanks: { title: "Water Tank", paths: [["Overview", "/tanks"], ["Live Tank Levels", "/tanks/level"], ["Tank Status", "/tanks/status"], ["Tank History", "/tanks/history"]] },
+  irrigation: { title: "Irrigation Control", paths: [["Overview", "/irrigation"], ["Zones", "/irrigation/zones"], ["Zone Schedules", "/irrigation/schedules"], ["Valve Control", "/irrigation/valves"], ["Irrigation History", "/irrigation/history"], ["Soil Moisture Overview", "/irrigation/soil-moisture"], ["Moisture Sensors", "/irrigation/soil-moisture/sensors"], ["Moisture History", "/irrigation/soil-moisture/history"], ["Moisture Thresholds", "/irrigation/soil-moisture/thresholds"]] },
+  sources: { title: "Water Source Inventory", paths: [["Overview", "/water-sources"]] },
   quality: { title: "Water Quality", paths: [["Current Readings", "/water-quality"], ["Quality History", "/water-quality/history"]] },
 };
-const moduleForPath = (path) => path.startsWith("/tanks/") ? "tanks" : path.startsWith("/irrigation/soil-moisture") ? "irrigationSoil" : path.startsWith("/irrigation") ? "irrigation" : path.startsWith("/soil-moisture") ? "soil" : path.startsWith("/water-quality") ? "quality" : "sources";
+const moduleForPath = (path) => path.startsWith("/tanks/") ? "tanks" : path.startsWith("/irrigation") || path.startsWith("/soil-moisture") ? "irrigation" : path.startsWith("/water-quality") ? "quality" : "sources";
 const formatValue = (value, unit = "") => value === null || value === undefined ? "—" : `${Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 })}${unit}`;
 const ago = (value) => value ? new Date(value).toLocaleString() : "No telemetry received";
 
@@ -76,7 +74,7 @@ export function AdminModulePage() {
   const tanks = overview?.tanks || [];
   const relevantReadings = useMemo(() => {
     if (key === "quality") return readings.filter((r) => r.ph != null || r.turbidity != null || r.electricalConductivity != null || r.temperature != null);
-    if (key === "soil" || key === "irrigationSoil") return readings.filter((r) => r.soilMoisture != null);
+    if (key === "irrigation") return readings.filter((r) => r.soilMoisture != null || r.flowRate != null);
     if (key === "sources" || key === "irrigation") return readings.filter((r) => r.flowRate != null);
     return readings.filter((r) => r.waterLevel != null || r.waterVolume != null);
   }, [readings, key]);
@@ -89,11 +87,11 @@ export function AdminModulePage() {
     ["Turbidity", latest.turbidity, " NTU", "Water clarity", Activity],
     ["TDS / EC", latest.electricalConductivity, " µS/cm", "Electrical conductivity proxy", Activity],
     ["Temperature", latest.temperature, " °C", "Latest sensor temperature", Activity],
-  ] : key === "soil" || key === "irrigationSoil" ? [
+  ] : key === "irrigation" ? [
     ["Soil moisture", latest.soilMoisture, " %", "Latest soil probe reading", Droplets],
     ["Connected devices", overview?.summary?.connectedDevices, "", "Online hardware", Wifi],
     ["Offline devices", overview?.summary?.offlineDevices, "", "No recent heartbeat", WifiOff],
-  ] : key === "sources" || key === "irrigation" ? [
+  ] : key === "sources" ? [
     ["Flow rate", latest.flowRate, " L/min", "Latest measured intake / flow", Activity],
     ["Connected devices", overview?.summary?.connectedDevices, "", "Online hardware", Wifi],
     ["Offline devices", overview?.summary?.offlineDevices, "", "No recent heartbeat", WifiOff],
