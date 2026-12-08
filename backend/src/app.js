@@ -18,6 +18,7 @@ import { notificationRoutes } from './routes/notificationRoutes.js';
 import { userRoutes } from './routes/userRoutes.js';
 import { exportRoutes } from './routes/exportRoutes.js';
 import { universalExportRoutes } from './routes/universalExportRoutes.js';
+import { assessmentExportRoutes } from './routes/assessmentExportRoutes.js';
 import { serviceRoutes } from './routes/serviceRoutes.js';
 import { waterLevelRoutes } from './routes/waterLevelRoutes.js';
 import { tinkercadBridgeRoutes } from './routes/tinkercadBridgeRoutes.js';
@@ -83,6 +84,7 @@ export function createApp(io) {
     apiV1.use('/notifications', notificationRoutes);
     apiV1.use('/exports', exportRoutes);
     apiV1.use('/exports', universalExportRoutes);
+    apiV1.use('/exports', assessmentExportRoutes);
     apiV1.use('/services', serviceRoutes);
     apiV1.use('/water-quality', waterQualityRoutes);
     apiV1.use('/field-assessments', fieldAssessmentRoutes);
