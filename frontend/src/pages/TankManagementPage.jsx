@@ -858,17 +858,15 @@ export function TankDetailsPage() {
 
   useEffect(() => {
     if (!simulationEnabled || !state.tank) return undefined;
-    const timer = window.setInterval(async () => {
-      setSimulationValue(current => {
-        const next = Math.max(0, Math.min(100, current + (Math.random() * 12 - 6)));
-        api.post('/tanks/' + id + '/tinkercad/simulate', { waterPercent: Number(next.toFixed(1)), tankHeightCm: Number(connection.sensorHeightCm || state.tank.dimensions?.height * 100 || 0) })
-          .then(() => loadReadings())
-          .catch(error => setSimulationMessage(error.response?.data?.message || 'Simulation bridge error.'));
-        return Number(next.toFixed(1));
-      });
+    const timer = window.setInterval(() => {
+      const next = Number(Math.max(0, Math.min(100, simulationValue + (Math.random() * 12 - 6))).toFixed(1));
+      setSimulationValue(next);
+      api.post('/tanks/' + id + '/tinkercad/simulate', { waterPercent: next, tankHeightCm: Number(connection.sensorHeightCm || state.tank.dimensions?.height * 100 || 0) })
+        .then(() => loadReadings())
+        .catch(error => setSimulationMessage(error.response?.data?.message || 'Simulation bridge error.'));
     }, simulationRate);
     return () => window.clearInterval(timer);
-  }, [simulationEnabled, simulationRate, id, state.tank?._id, connection.sensorHeightCm]);
+  }, [simulationEnabled, simulationRate, simulationValue, id, state.tank?._id, connection.sensorHeightCm]);
 
   const tank = state.tank;
   const dimensions = tank?.dimensions || {};
