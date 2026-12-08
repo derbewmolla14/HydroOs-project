@@ -28,6 +28,7 @@ const tankSchema = new mongoose.Schema({
     lastMeasuredAt: { type: Date, default: null },
     tinkercadConnection: {
         circuitUrl: { type: String, trim: true, default: '' },
+        savedCircuits: [{ name: { type: String, trim: true, maxlength: 80 }, url: { type: String, trim: true, maxlength: 500 }, addedAt: { type: Date, default: Date.now } }],
         sensorType: { type: String, enum: ['HC-SR04'], default: 'HC-SR04' },
         sensorHeightCm: { type: Number, min: 1, default: null },
         enabled: { type: Boolean, default: false }
