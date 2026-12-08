@@ -19,7 +19,7 @@ router.get('/tank-history', async (req, res, next) => {
         if (format === 'xlsx') {
             contentType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
             filename = `${report.tank.code}-history.xlsx`;
-            buffer = createTankHistoryWorkbook(report);
+            buffer = createTankHistoryWorkbook(report, req.query.sections);
         } else if (format === 'docx') {
             contentType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
             filename = `${report.tank.code}-history.docx`;
