@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Download, FileSpreadsheet, FileText, Presentation, X } from "lucide-react";
-import { api } from "../api";
+import { api } from "../../api";
 
 const formats = [
   { value: "xlsx", label: "Excel (.xlsx)", icon: FileSpreadsheet },
@@ -29,7 +29,18 @@ export function ExportDialog({ endpoint, params = {}, title = "Export data", fil
       URL.revokeObjectURL(blobUrl);
       setOpen(false);
     } catch (e) {
-      const message = e.response?.data?.message || "Export could not be generated. Check your access and try again.";
+      let message = "Export could not be generated. Check your access and try again.";
+      const responseData = e.response?.data;
+      if (responseData instanceof Blob) {
+        try {
+          const payload = JSON.parse(await responseData.text());
+          message = payload.message || message;
+        } catch {
+          // Keep the fallback message for non-JSON download errors.
+        }
+      } else if (responseData?.message) {
+        message = responseData.message;
+      }
       setError(message);
     } finally { setBusy(false); }
   }
