@@ -12,36 +12,27 @@ import { getDashboardSocket } from "../../realtime/socket";
 const accessRoles = ["SUPER_ADMIN", "ORGANIZATION_ADMIN", "SUB_ADMIN"];
 const navigation = [
   { section: "OVERVIEW", label: "Dashboard", path: "/dashboard", icon: Gauge, children: [
-    ["System Overview", "/dashboard"], ["Analytics & Metrics", "/dashboard/analytics"],
+    ["General", "/dashboard"], ["System Overview & Metrics", "/dashboard/analytics"],
   ] },
-  { section: "ADMINISTRATION", label: "Organizations", path: "/organizations", icon: Building2, roles: ["SUPER_ADMIN"], children: [
+  { section: "OVERVIEW", label: "Assessment", path: "/field-assessment", icon: ClipboardCheck, roles: accessRoles, children: [
+    ["Field Assessment", "/field-assessment"], ["Submitted Assessments", "/field-assessment/submitted"], ["Report", "/reports"],
+  ] },
+  { section: "ADMINISTRATION", label: "Organization", path: "/organizations", icon: Building2, roles: ["SUPER_ADMIN"], children: [
     ["View Organizations", "/organizations"], ["Add New Organization", "/organizations/new"], ["Organization Settings", "/organizations/settings"],
   ] },
   { section: "ADMINISTRATION", label: "Users", path: "/users", icon: Users, roles: accessRoles, children: [
-    ["View & Manage Users", "/users"], ["Create New Admin", "/users/create-admin"], ["User Roles & Permissions", "/users/roles"],
+    ["View & Manage Users", "/users"], ["Create New Admin or User", "/users/create-admin"], ["Role & Permission", "/users/roles"],
   ] },
   { section: "ADMINISTRATION", label: "Service Activation", path: "/services", icon: Link2, roles: ["SUPER_ADMIN"] },
-  { section: "WATER OPERATIONS", label: "Water Tanks", path: "/tanks", icon: Droplets, roles: accessRoles, serviceType: "water_tank", children: [
-    ["Tank List", "/tanks"], ["+ Add Water Tank", "/tanks/new"], ["Live Tank Levels", "/tanks/level"], ["Tank History & Logs", "/tanks/history"], ["Tank Hardware Status", "/tanks/hardware"],
+  { section: "WATER OPERATIONS", label: "Water Source", path: "/tanks", icon: Droplets, roles: accessRoles, children: [
+    ["Water Tank", "/tanks"], ["Live Tank Levels", "/tanks/level"], ["Tank History & Logs", "/tanks/history"], ["Water Quality", "/water-quality"], ["Water Source Inventory", "/water-sources"],
   ] },
   { section: "WATER OPERATIONS", label: "Irrigation Control", path: "/irrigation", icon: Waves, roles: accessRoles, serviceType: "irrigation", children: [
-    ["Controller Overview", "/irrigation"], ["Zone Schedules", "/irrigation/schedules"], ["Valve Controls", "/irrigation/valves"], ["Irrigation History", "/irrigation/history"],
-  ] },
-  { section: "WATER OPERATIONS", label: "Soil Moisture", path: "/soil-moisture", icon: Leaf, roles: accessRoles, serviceType: "soil_moisture", children: [
-    ["Current Sensor Readings", "/soil-moisture/sensors"], ["Moisture History Logs", "/soil-moisture/history"], ["Threshold Configuration", "/soil-moisture/thresholds"],
-  ] },
-  { section: "WATER OPERATIONS", label: "Water Sources", path: "/water-sources", icon: Radio, roles: accessRoles, serviceType: "water_source", children: [
-    ["Source Intake Status", "/water-sources/intake"], ["Flow Rate Monitoring", "/water-sources/flow"], ["Source History", "/water-sources/history"],
-  ] },
-  { section: "WATER OPERATIONS", label: "Water Quality", path: "/water-quality", icon: FlaskConical, roles: accessRoles, serviceType: "water_quality", children: [
-    ["Water Tank Measurements", "/water-quality/history"], ["Water Quality Parameters (pH, Turbidity, Chlorine - WHO/WASH)", "/water-quality"], ["+ Add Water Tank", "/tanks/new"], ["Satellite Map Overview", "/water-quality/map"],
-  ] },
-
-  { section: "FIELD OPERATIONS", label: "Field Assessment", path: "/field-assessment", icon: ClipboardCheck, roles: accessRoles, children: [
-    ["New Field Assessment Form", "/field-assessment"], ["Submitted Assessments & Map", "/field-assessment/submitted"],
+    ["Overview", "/irrigation"], ["Zones", "/irrigation/zones"], ["Zone Schedules", "/irrigation/schedules"], ["Valve Control", "/irrigation/valves"], ["Irrigation History", "/irrigation/history"],
+    ["Soil Moisture Overview", "/soil-moisture"], ["Soil Moisture Sensors", "/soil-moisture/sensors"], ["Moisture History", "/soil-moisture/history"], ["Moisture Thresholds", "/soil-moisture/thresholds"],
   ] },
   { section: "DEVICE & ALERTS", label: "Devices", path: "/devices", icon: Cpu, roles: accessRoles, children: [
-    ["Connected Hardware List", "/devices"], ["Register New Device", "/devices/register"], ["Device Diagnostics", "/devices/diagnostics"],
+    ["Connected Hardware", "/devices"], ["Register New Device", "/devices/register"], ["Device Diagnostics", "/devices/diagnostics"],
   ] },
   { section: "DEVICE & ALERTS", label: "Smart Alerts", path: "/alerts", icon: ShieldAlert, roles: accessRoles, children: [
     ["Active Alerts", "/alerts"], ["Alert History", "/alerts/history"],
@@ -50,7 +41,6 @@ const navigation = [
   { section: "DEVICE & ALERTS", label: "Notifications", path: "/notifications", icon: Bell, roles: accessRoles, children: [
     ["System Broadcasts", "/notifications/broadcasts"], ["User Notifications", "/notifications"], ["Notification Settings", "/notifications/settings"],
   ] },
-  { section: "SYSTEM", label: "Reports", path: "/reports", icon: History, roles: accessRoles },
   { section: "SYSTEM", label: "Audit Logs", path: "/audit-logs", icon: Activity, roles: ["SUPER_ADMIN", "ORGANIZATION_ADMIN"] },
   { section: "SYSTEM", label: "Settings", path: "/settings", icon: Settings, roles: accessRoles },
   { section: "MY ACCOUNT", label: "My Services", path: "/services", icon: Link2, roles: ["OPERATOR"] },
@@ -81,21 +71,32 @@ export function AdminLayout({ children, title = "Dashboard" }) {
     .filter((item) => {
       if (systemRole === "OPERATOR") {
         if (item.label === "Dashboard" || item.label === "My Services") return true;
+        if (item.label === "Water Source") return subscriptionCurrent && (user?.allowedServices || []).includes("water_tank");
+        if (item.label === "Irrigation Control") return subscriptionCurrent && ["irrigation", "soil_moisture"].some((service) => (user?.allowedServices || []).includes(service));
         if (!item.serviceType || !subscriptionCurrent) return false;
-        const allowedServices = user?.allowedServices || [];
-        return allowedServices.includes(item.serviceType);
+        return (user?.allowedServices || []).includes(item.serviceType);
       }
       return !item.roles || item.roles.includes(systemRole);
     })
-    .map((item) => item.label === "Dashboard" ? {
-      ...item,
-      path: dashboardPath,
-      children: systemRole === "OPERATOR"
-        ? [["System Overview", dashboardPath]]
-        : item.children.map(([label, path]) => [label, path === "/dashboard" ? dashboardPath : path]),
-    } : systemRole === "OPERATOR" && item.serviceType
-      ? { ...item, children: item.children.filter(([label]) => label !== "+ Add Water Tank" && label !== "Add New Tanker") }
-      : item);
+    .map((item) => {
+      if (item.label === "Dashboard") return {
+        ...item,
+        path: dashboardPath,
+        children: systemRole === "OPERATOR" ? [["General", dashboardPath]] : item.children.map(([label, path]) => [label, path === "/dashboard" ? dashboardPath : path]),
+      };
+      if (item.label === "Irrigation Control" && systemRole === "OPERATOR") {
+        const allowed = user?.allowedServices || [];
+        return { ...item, children: item.children.filter(([, path]) => !path.startsWith("/soil-moisture") || allowed.includes("soil_moisture")) };
+      }
+      if (item.label === "Water Source" && systemRole === "OPERATOR") {
+        return { ...item, children: item.children.filter(([, path]) => {
+          if (path.startsWith("/water-quality")) return (user?.allowedServices || []).includes("water_quality");
+          if (path.startsWith("/water-sources")) return (user?.allowedServices || []).includes("water_source");
+          return true;
+        }) };
+      }
+      return item;
+    });
   const activePath = location.pathname;
   const activeGroups = new Set(allowedNavigation
     .filter((item) => item.children?.some(([, path]) => activePath === path || (path !== item.path && activePath.startsWith(path + "/"))))
