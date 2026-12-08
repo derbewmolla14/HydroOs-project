@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { FileText, FileSpreadsheet, RefreshCw, Printer } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { api } from "../api";
 import { AdminLayout } from "../layouts/AdminLayout";
+import { ExportDialog } from "../components/exports/ExportDialog";
 
 function dateValue(offsetDays = 0) {
   return new Date(Date.now() + offsetDays * 86400000)
@@ -176,16 +177,8 @@ export function ReportsPage() {
                   · {report.readings.length} readings
                 </p>
               </div>
-              <div className="table-actions">
-                <button title="Download Excel" onClick={() => download("xlsx")}>
-                  <FileSpreadsheet size={18} />
-                </button>
-                <button title="Download Word" onClick={() => download("docx")}>
-                  <FileText size={18} />
-                </button>
-              </div>
+              <ExportDialog endpoint="/exports/tank-history" params={filters} title="Export tank report" filename={`tank-${report.tank.code}-history`} label="Download report" sections={[{value:"summary",label:"Tank summary"},{value:"levels",label:"Tank level history"},{value:"quality",label:"Water quality metrics"}]} />
             </div>
-            <fieldset className="mb-4 rounded-xl border border-[#e0ebe7] bg-white p-4"><legend className="px-1 text-sm font-bold text-[#315b59]">Choose Excel sections</legend><div className="flex flex-wrap gap-4 text-sm text-[#58756e]">{[["summary","Tank summary"],["levels","Tank level history"],["quality","Water quality metrics"]].map(([value,label])=><label key={value} className="flex items-center gap-2"><input type="checkbox" checked={sections.includes(value)} onChange={() => setSections(current => current.includes(value) ? current.filter(item => item !== value) : [...current,value])}/>{label}</label>)}</div><p className="mt-2 text-xs text-[#78918e]">Field assessment summaries, irrigation data and critical alerts are not yet available from this tank-history export endpoint.</p></fieldset>
             <div className="tank-table-wrap">
               <table className="tank-management-table">
                 <thead>
