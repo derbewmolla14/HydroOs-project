@@ -25,6 +25,7 @@ import { ServiceManagementPage } from "./pages/ServiceManagementPage";
 import { WaterSourcesPage } from "./pages/WaterSourcesPage";
 import { FieldAssessmentPage } from "./pages/FieldAssessmentPage";
 import { WaterQualityPage } from "./pages/WaterQualityPage";
+import { LanguageSettingsPage } from "./pages/LanguageSettingsPage";
 
 const authenticatedRoles = [
   "SUPER_ADMIN",
@@ -111,6 +112,7 @@ export function App() {
               <Route path="/water-quality/calibration" element={<AdminModulePage />} />
             </Route>
             <Route element={<ProtectedRoute roles={adminRoles} />}>
+              <Route path="/settings" element={<LanguageSettingsPage />} />
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/dashboard/analytics" element={<DashboardPage />} />
               <Route path="/users/roles" element={<UserManagementPage />} />
@@ -137,7 +139,7 @@ export function App() {
               {adminPaths
                 .filter(
                   (path) =>
-                    !["/users", "/tanks", "/devices", "/reports", "/organizations", "/organizations/new", "/organizations/settings", "/users/create-admin", "/users/roles", "/tanks/new", "/devices/register", "/devices/diagnostics", "/dashboard/analytics", "/alerts/history", "/notifications/broadcasts", "/notifications/settings"].includes(path),
+                    !["/settings", "/users", "/tanks", "/devices", "/reports", "/organizations", "/organizations/new", "/organizations/settings", "/users/create-admin", "/users/roles", "/tanks/new", "/devices/register", "/devices/diagnostics", "/dashboard/analytics", "/alerts/history", "/notifications/broadcasts", "/notifications/settings"].includes(path),
                 )
                 .map((path) => (
                   <Route key={path} path={path} element={<AdminModulePage />} />
