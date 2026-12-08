@@ -25,7 +25,7 @@ const navigation = [
   ] },
   { section: "ADMINISTRATION", label: "Service Activation", path: "/services", icon: Link2, roles: ["SUPER_ADMIN"] },
   { section: "WATER OPERATIONS", label: "Water Source", path: "/tanks", icon: Droplets, roles: accessRoles, children: [
-    ["Water Tank", "/tanks"], ["Live Tank Levels", "/tanks/level"], ["Tank History & Logs", "/tanks/history"], ["Water Quality", "/water-quality"], ["Water Source Inventory", "/water-sources"],
+    ["Water Tank", "/tanks"], ["Add Water Tank", "/tanks/new"], ["Live Tank Levels", "/tanks/level"], ["Tank History & Logs", "/tanks/history"], ["Water Quality", "/water-quality"], ["Water Source Inventory", "/water-sources"],
   ] },
   { section: "WATER OPERATIONS", label: "Irrigation Control", path: "/irrigation", icon: Waves, roles: accessRoles, serviceType: "irrigation", children: [
     ["Overview", "/irrigation"], ["Zones", "/irrigation/zones"], ["Zone Schedules", "/irrigation/schedules"], ["Valve Control", "/irrigation/valves"], ["Irrigation History", "/irrigation/history"],
@@ -71,7 +71,7 @@ export function AdminLayout({ children, title = "Dashboard" }) {
     .filter((item) => {
       if (systemRole === "OPERATOR") {
         if (item.label === "Dashboard" || item.label === "My Services") return true;
-        if (item.label === "Water Source") return subscriptionCurrent && (user?.allowedServices || []).includes("water_tank");
+        if (item.label === "Water Source") return subscriptionCurrent && ["water_tank", "water_quality", "water_source"].some((service) => (user?.allowedServices || []).includes(service));
         if (item.label === "Irrigation Control") return subscriptionCurrent && ["irrigation", "soil_moisture"].some((service) => (user?.allowedServices || []).includes(service));
         if (!item.serviceType || !subscriptionCurrent) return false;
         return (user?.allowedServices || []).includes(item.serviceType);
@@ -86,7 +86,7 @@ export function AdminLayout({ children, title = "Dashboard" }) {
       };
       if (item.label === "Irrigation Control" && systemRole === "OPERATOR") {
         const allowed = user?.allowedServices || [];
-        return { ...item, children: item.children.filter(([, path]) => !path.startsWith("/soil-moisture") || allowed.includes("soil_moisture")) };
+        return { ...item, path: allowed.includes("irrigation") ? "/irrigation" : "/irrigation/soil-moisture", children: item.children.filter(([, path]) => !path.startsWith("/soil-moisture") || allowed.includes("soil_moisture")) };
       }
       if (item.label === "Water Source" && systemRole === "OPERATOR") {
         return { ...item, children: item.children.filter(([, path]) => {
