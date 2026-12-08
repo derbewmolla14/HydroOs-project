@@ -14,6 +14,7 @@ function cookieValue(cookieHeader, name) {
 
 export function createSocketServer(httpServer) {
     const io = new Server(httpServer, {
+        path: '/socket.io/',
         cors: {
             origin: env.clientOrigins,
             methods: ['GET', 'POST'],
@@ -22,8 +23,20 @@ export function createSocketServer(httpServer) {
         transports: ['websocket', 'polling']
     });
 
+    // Log handshake failures without recording cookies, tokens, or auth payloads.
+    io.engine.on('connection_error', (error) => {
+        logger.warn('Socket.IO transport connection failed', {
+            code: error.code,
+            message: error.message,
+            context: error.context ? {
+                name: error.context.name,
+                message: error.context.message
+            } : undefined
+        });
+    });
+
     io.on('connection', async (socket) => {
-        logger.info('Socket client connected', { socketId: socket.id });
+        logger.info('Socket client connected', { socketId: socket.id, transport: socket.conn.transport.name });
         const { deviceId, secret } = socket.handshake.auth || {};
         const accessToken = cookieValue(socket.handshake.headers.cookie, 'hydroos_access');
         if (accessToken && !deviceId && !secret) {
