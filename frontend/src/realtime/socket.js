@@ -9,6 +9,7 @@ export function getDashboardSocket() {
   if (!dashboardSocket) {
     const socketOrigin = new URL(api.defaults.baseURL, window.location.origin).origin;
     dashboardSocket = io(socketOrigin, {
+      path: "/socket.io/",
       withCredentials: true,
       transports: ["websocket", "polling"],
       reconnection: true,
@@ -16,6 +17,10 @@ export function getDashboardSocket() {
       reconnectionDelay: 1000,
       reconnectionDelayMax: 10000,
       timeout: 20000,
+    });
+    dashboardSocket.on("connect_error", (error) => {
+      // Avoid logging handshake headers or authentication material.
+      console.warn("HydroOS Socket.IO connection failed:", error.message);
     });
   } else if (!dashboardSocket.connected && !dashboardSocket.active) {
     dashboardSocket.connect();
