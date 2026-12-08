@@ -393,6 +393,7 @@ export function TankManagementPage() {
                     </td>
                     <td>
                       <div className="table-actions">
+                        <ExportDialog endpoint="/exports/tank-data" params={{ tankId: tank._id }} title={`Export ${tank.name}`} filename={`tank-${tank.code}-data`} label="Download" />
                         <button
                           title="View details"
                           onClick={() => navigate(`/tanks/${tank._id}`)}
