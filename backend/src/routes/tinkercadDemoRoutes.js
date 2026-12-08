@@ -22,7 +22,8 @@ router.get('/status', async (req, res, next) => {
         if (!req.user.organizationId && req.user.role !== 'SUPER_ADMIN') return res.status(403).json({ success: false, message: 'Organization access required.' });
         const organization = await Organization.findById(req.user.organizationId).select('settings.tinkercadDemo').lean();
         const config = organization?.settings?.tinkercadDemo || {};
-        const canView = req.user.role !== 'OPERATOR' || config.viewerEnabled === true;
+        const hasViewerPermission = req.user.role !== 'OPERATOR' || (req.user.permissions || []).includes('tinkercad:demo:view');
+        const canView = req.user.role !== 'OPERATOR' || (config.viewerEnabled === true && hasViewerPermission);
         const active = config.active === true && canView;
         res.json({ success: true, permitted: canView, active, url: canView ? config.url || '' : '', updatedBy: config.updatedBy || null, updatedAt: config.updatedAt || null, readings: active ? config.readings || [] : [] });
     } catch (error) { next(error); }
