@@ -13,6 +13,7 @@ import { Link, useLocation } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth/AuthContext";
 import { AdminLayout } from "../layouts/AdminLayout";
+import { ExportDialog } from "../components/exports/ExportDialog";
 
 const initialForm = {
   firstname: "",
@@ -179,6 +180,7 @@ export function UserManagementPage() {
             </p>
           </div>
           <div className="module-header-actions">
+            <ExportDialog endpoint="/exports/users" title="Export users" filename="users-export" label="Download users" />
             <Link className="secondary-button" to="/tanks">
               <Plus size={16} /> Create water tank
             </Link>
