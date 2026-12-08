@@ -68,6 +68,7 @@ export function App() {
             element={<Navigate to="/accept-invitation" replace />}
           />
           <Route element={<ProtectedRoute roles={authenticatedRoles} />}>
+            <Route path="/settings" element={<LanguageSettingsPage />} />
             <Route path="/home" element={<DashboardPage />} />
             <Route element={<ProtectedRoute roles={["SUPER_ADMIN", "OPERATOR"]} />}>
               <Route path="/services" element={<ServiceManagementPage />} />
@@ -112,7 +113,6 @@ export function App() {
               <Route path="/water-quality/calibration" element={<AdminModulePage />} />
             </Route>
             <Route element={<ProtectedRoute roles={adminRoles} />}>
-              <Route path="/settings" element={<LanguageSettingsPage />} />
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/dashboard/analytics" element={<DashboardPage />} />
               <Route path="/users/roles" element={<UserManagementPage />} />
