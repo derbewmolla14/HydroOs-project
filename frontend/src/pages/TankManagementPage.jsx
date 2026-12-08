@@ -16,6 +16,7 @@ import { AdminLayout } from "../layouts/AdminLayout";
 import SatelliteLocationPicker from "../components/location/SatelliteLocationPicker";
 import { LocationSummary } from "../components/location/LocationSummary";
 import TankSatelliteViewer from "../components/location/TankSatelliteViewer";
+import { ExportDialog } from "../components/exports/ExportDialog";
 
 const emptyForm = {
   organizationId: "",
@@ -275,11 +276,14 @@ export function TankManagementPage() {
               Register, monitor and maintain tanks within your authorized scope.
             </p>
           </div>
-          {canManage && (
-            <button className="module-action-button" onClick={() => openForm()}>
-              <Plus size={17} /> Register tank
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <ExportDialog endpoint="/exports/assets" title="Export products and assets" filename="products-assets-export" label="Download assets" />
+            {canManage && (
+              <button className="module-action-button" onClick={() => openForm()}>
+                <Plus size={17} /> Register tank
+              </button>
+            )}
+          </div>
         </div>
         <div className="tank-stat-grid">
           <div>
