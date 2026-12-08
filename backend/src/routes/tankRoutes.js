@@ -78,6 +78,27 @@ router.patch('/:tankId/tinkercad', requireRoles('SUPER_ADMIN', 'ORGANIZATION_ADM
     } catch (error) { next(error); }
 });
 
+router.post('/:tankId/tinkercad/simulate', requireRoles('SUPER_ADMIN', 'ORGANIZATION_ADMIN', 'SUB_ADMIN', 'OPERATOR'), async (req, res, next) => {
+    try {
+        const tankFilter = { _id: req.params.tankId, ...tankOrganizationFilter(req.user, req.body.organizationId), ...(req.user.role === 'OPERATOR' ? { $or: [{ assignedOperatorId: req.user.id }, { assignedUserIds: req.user.id }] } : {}) };
+        const tank = await Tank.findOne(tankFilter);
+        if (!tank) return res.status(404).json({ success: false, message: 'Tank not found in your authorized scope.' });
+        const configuredHeight = Number(tank.tinkercadConnection?.sensorHeightCm || (tank.dimensions?.height ? tank.dimensions.height * 100 : 0));
+        const tankHeightCm = Number(req.body.tankHeightCm || configuredHeight);
+        const waterPercent = Number(req.body.waterPercent);
+        if (!Number.isFinite(tankHeightCm) || tankHeightCm <= 0 || !Number.isFinite(waterPercent) || waterPercent < 0 || waterPercent > 100) return res.status(400).json({ success: false, message: 'Provide a positive tank height and water percentage between 0 and 100.' });
+        const waterLevelCm = tankHeightCm * waterPercent / 100;
+        const distanceCm = tankHeightCm - waterLevelCm;
+        const waterVolumeLiters = Math.round(Number(tank.capacity || 0) * waterPercent) / 100;
+        const reading = await TinkercadReading.create({ tankId: tank._id, organizationId: tank.organizationId, measuredAt: new Date(), distanceCm, waterLevelCm, waterPercent, waterVolumeLiters, source: 'Public Tinkercad Simulation' });
+        tank.currentWaterLevel = waterVolumeLiters; tank.lastMeasuredAt = reading.measuredAt; await tank.save();
+        const payload = reading.toObject();
+        req.app.get('io')?.to('tank:' + tank.id).emit('tinkercad:reading', payload);
+        req.app.get('io')?.emit('water-level:update', { tankId: tank.id, distanceCm, waterLevelCm, waterPercent, tankHeightCm, waterVolumeLiters, source: 'Public Tinkercad Simulation', updatedAt: reading.measuredAt.toISOString() });
+        await recordAudit({ actorUserId: req.user.id, action: 'TINKERCAD_SIMULATION_READING', resourceType: 'Tank', resourceId: tank.id, organizationId: tank.organizationId, metadata: { waterPercent, source: 'Public Tinkercad Simulation' }, ipAddress: req.ip });
+        res.status(201).json({ success: true, reading: payload });
+    } catch (error) { next(error); }
+});
 router.get('/:tankId', requireRoles('SUPER_ADMIN', 'ORGANIZATION_ADMIN', 'SUB_ADMIN', 'OPERATOR'), async (req, res, next) => {
     try {
         const tank = await Tank.findOne({ _id: req.params.tankId, ...tankOrganizationFilter(req.user, req.query.organizationId), ...(req.user.role === 'OPERATOR' ? { $or: [{ assignedOperatorId: req.user.id }, { assignedUserIds: req.user.id }] } : {}) }).populate('assignedOperatorId', 'firstname lastname email').lean({ virtuals: true });
