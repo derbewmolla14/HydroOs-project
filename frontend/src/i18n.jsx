@@ -6,6 +6,7 @@ export function LanguageProvider({ children }) {
   const [language, setLanguage] = useState(
     () => localStorage.getItem("hydroos-language") || "en",
   );
+  useMemo(() => { document.documentElement.lang = language === "am" ? "am" : "en"; document.documentElement.dir = "ltr"; }, [language]);
   const value = useMemo(
     () => ({
       language,
