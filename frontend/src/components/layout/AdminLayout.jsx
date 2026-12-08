@@ -25,11 +25,11 @@ const navigation = [
   ] },
   { section: "ADMINISTRATION", label: "Service Activation", path: "/services", icon: Link2, roles: ["SUPER_ADMIN"] },
   { section: "WATER OPERATIONS", label: "Water Source", path: "/tanks", icon: Droplets, roles: accessRoles, children: [
-    ["Water Tank", "/tanks"], ["Add Water Tank", "/tanks/new"], ["Live Tank Levels", "/tanks/level"], ["Tank History & Logs", "/tanks/history"], ["Water Quality", "/water-quality"], ["Water Source Inventory", "/water-sources"],
+    ["Water Tank", "/tanks"], ["Water Quality", "/water-quality"],
   ] },
-  { section: "WATER OPERATIONS", label: "Irrigation Control", path: "/irrigation", icon: Waves, roles: accessRoles, serviceType: "irrigation", children: [
+  { section: "WATER OPERATIONS", label: "Irrigation Control", path: "/irrigation", icon: Waves, roles: accessRoles, children: [
     ["Overview", "/irrigation"], ["Zones", "/irrigation/zones"], ["Zone Schedules", "/irrigation/schedules"], ["Valve Control", "/irrigation/valves"], ["Irrigation History", "/irrigation/history"],
-    ["Soil Moisture Overview", "/soil-moisture"], ["Soil Moisture Sensors", "/soil-moisture/sensors"], ["Moisture History", "/soil-moisture/history"], ["Moisture Thresholds", "/soil-moisture/thresholds"],
+    ["Soil Moisture", "/irrigation/soil-moisture"], ["Moisture Sensors", "/irrigation/soil-moisture/sensors"], ["Moisture History", "/irrigation/soil-moisture/history"], ["Moisture Thresholds", "/irrigation/soil-moisture/thresholds"],
   ] },
   { section: "DEVICE & ALERTS", label: "Devices", path: "/devices", icon: Cpu, roles: accessRoles, children: [
     ["Connected Hardware", "/devices"], ["Register New Device", "/devices/register"], ["Device Diagnostics", "/devices/diagnostics"],
@@ -86,12 +86,11 @@ export function AdminLayout({ children, title = "Dashboard" }) {
       };
       if (item.label === "Irrigation Control" && systemRole === "OPERATOR") {
         const allowed = user?.allowedServices || [];
-        return { ...item, path: allowed.includes("irrigation") ? "/irrigation" : "/irrigation/soil-moisture", children: item.children.filter(([, path]) => !path.startsWith("/soil-moisture") || allowed.includes("soil_moisture")) };
+        return { ...item, path: allowed.includes("irrigation") ? "/irrigation" : "/irrigation/soil-moisture", children: item.children.filter(([, path]) => !path.includes("soil-moisture") || allowed.includes("soil_moisture")) };
       }
       if (item.label === "Water Source" && systemRole === "OPERATOR") {
         return { ...item, children: item.children.filter(([, path]) => {
           if (path.startsWith("/water-quality")) return (user?.allowedServices || []).includes("water_quality");
-          if (path.startsWith("/water-sources")) return (user?.allowedServices || []).includes("water_source");
           return true;
         }) };
       }
