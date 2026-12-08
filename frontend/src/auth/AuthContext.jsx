@@ -13,9 +13,19 @@ export function AuthProvider({ children }) {
             setUser(null);
             disconnectDashboardSocket();
         };
+        const handleSessionRefreshed = () => {
+            disconnectDashboardSocket();
+            // Reconnect using the newly rotated HttpOnly access cookie so the
+            // server can restore the user's organization-scoped room.
+            getDashboardSocket();
+        };
         window.addEventListener('hydroos:session-expired', handleSessionExpired);
+        window.addEventListener('hydroos:session-refreshed', handleSessionRefreshed);
         api.get('/auth/me').then(({ data }) => setUser(data.user)).catch(() => setUser(null)).finally(() => setLoading(false));
-        return () => window.removeEventListener('hydroos:session-expired', handleSessionExpired);
+        return () => {
+            window.removeEventListener('hydroos:session-expired', handleSessionExpired);
+            window.removeEventListener('hydroos:session-refreshed', handleSessionRefreshed);
+        };
     }, []);
 
     useEffect(() => {
