@@ -5,6 +5,7 @@ import { useAuth } from "../auth/AuthContext";
 import { AdminLayout } from "../layouts/AdminLayout";
 import SatelliteLocationPicker from "../components/location/SatelliteLocationPicker";
 import { LocationSummary } from "../components/location/LocationSummary";
+import { ExportDialog } from "../components/exports/ExportDialog";
 
 const infrastructureChecks = ["Source structure intact", "Apron / drainage functional", "Fence or protection present", "Water collection point accessible", "Storage tank / reservoir in good condition", "Handwashing facility available"];
 const riskChecks = ["Open defecation nearby", "Animal access to source", "Flooding / stagnant water", "Unprotected well or spring", "Waste disposal near source", "Cracked platform / poor drainage", "No cover or insecure storage", "Visible contamination / unusual odour"];
@@ -69,7 +70,7 @@ export function FieldAssessmentPage() {
 
   return <AdminLayout title="Field Assessment">
     <section className="space-y-5">
-      <header className="flex flex-wrap items-start justify-between gap-3"><div><p className="dashboard-kicker">Community WASH · Multi-type field assessment</p><h1 className="text-3xl font-extrabold text-[#173c3d]">Field assessment</h1><p className="mt-2 text-sm text-[#78918e]">Assess water infrastructure, sanitary risks and the impact of water insecurity on community wellbeing.</p></div><button type="button" onClick={() => setShowForm(v => !v)} className="inline-flex items-center gap-2 rounded-lg bg-[#0d6655] px-4 py-2.5 text-sm font-bold text-white"><Plus size={16}/>New assessment</button></header>
+      <header className="flex flex-wrap items-start justify-between gap-3"><div><p className="dashboard-kicker">Community WASH · Multi-type field assessment</p><h1 className="text-3xl font-extrabold text-[#173c3d]">Field assessment</h1><p className="mt-2 text-sm text-[#78918e]">Assess water infrastructure, sanitary risks and the impact of water insecurity on community wellbeing.</p></div><div className="flex flex-wrap gap-2"><ExportDialog endpoint="/exports/assessments" title="Export field assessments" filename="field-assessments" label="Download assessments" /><button type="button" onClick={() => setShowForm(v => !v)} className="inline-flex items-center gap-2 rounded-lg bg-[#0d6655] px-4 py-2.5 text-sm font-bold text-white"><Plus size={16}/>New assessment</button></div></header>
       {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {showForm && <form onSubmit={save} className="space-y-5 rounded-2xl border border-[#dcebe5] bg-white p-5 shadow-sm">
         <div><p className="dashboard-kicker">Community WASH inspection</p><h2 className="text-xl font-extrabold text-[#214f4b]">Assessment details</h2></div>
