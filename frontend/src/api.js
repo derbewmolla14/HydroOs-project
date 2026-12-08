@@ -46,7 +46,10 @@ api.interceptors.response.use(
         originalRequest._hydroosRetried = true;
         try {
             if (!refreshPromise) {
-                refreshPromise = api.post('/auth/refresh').finally(() => {
+                refreshPromise = api.post('/auth/refresh').then((response) => {
+                    if (typeof window !== 'undefined') window.dispatchEvent(new Event('hydroos:session-refreshed'));
+                    return response;
+                }).finally(() => {
                     refreshPromise = null;
                 });
             }
