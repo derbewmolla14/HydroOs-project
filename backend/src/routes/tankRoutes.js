@@ -71,7 +71,12 @@ router.patch('/:tankId/tinkercad', requireRoles('SUPER_ADMIN', 'ORGANIZATION_ADM
         const sensorHeightCm = Number(req.body.sensorHeightCm);
         if (circuitUrl && (!/^https:\/\/www\.tinkercad\.com\/things\//i.test(circuitUrl) || circuitUrl.length > 500)) return res.status(400).json({ success: false, message: 'Enter a valid Tinkercad circuit URL.' });
         if (req.body.enabled && (!circuitUrl || !Number.isFinite(sensorHeightCm) || sensorHeightCm <= 0)) return res.status(400).json({ success: false, message: 'Circuit URL and positive sensor height are required to enable the connection.' });
-        tank.tinkercadConnection = { circuitUrl, sensorType: 'HC-SR04', sensorHeightCm: Number.isFinite(sensorHeightCm) && sensorHeightCm > 0 ? sensorHeightCm : null, enabled: Boolean(req.body.enabled) };
+        const savedCircuits = Array.isArray(req.body.savedCircuits) ? req.body.savedCircuits.slice(0, 10).map((item) => ({
+            name: String(item.name || 'Public circuit').trim().slice(0, 80),
+            url: String(item.url || '').trim().slice(0, 500),
+            addedAt: item.addedAt ? new Date(item.addedAt) : new Date()
+        })).filter((item) => /^https:\/\/www\.tinkercad\.com\/things\//i.test(item.url)) : (tank.tinkercadConnection?.savedCircuits || []);
+        tank.tinkercadConnection = { circuitUrl, savedCircuits, sensorType: 'HC-SR04', sensorHeightCm: Number.isFinite(sensorHeightCm) && sensorHeightCm > 0 ? sensorHeightCm : null, enabled: Boolean(req.body.enabled) };
         await tank.save();
         await recordAudit({ actorUserId: req.user.id, action: 'TINKERCAD_CONNECTION_UPDATED', resourceType: 'Tank', resourceId: tank.id, organizationId: tank.organizationId, ipAddress: req.ip });
         res.json({ success: true, tinkercadConnection: tank.tinkercadConnection });
