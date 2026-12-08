@@ -799,7 +799,13 @@ export function TankDetailsPage() {
   const { user } = useAuth();
   const [state, setState] = useState({ tank: null, loading: true, error: "" });
   const [readings, setReadings] = useState([]);
-  const [connection, setConnection] = useState({ circuitUrl: "", sensorHeightCm: "", enabled: false });
+  const [connection, setConnection] = useState({ circuitUrl: "", savedCircuits: [], sensorHeightCm: "", enabled: false });
+  const [circuitName, setCircuitName] = useState("");
+  const [simulationEnabled, setSimulationEnabled] = useState(false);
+  const [simulationRate, setSimulationRate] = useState(2500);
+  const [simulationValue, setSimulationValue] = useState(62);
+  const [savingSimulation, setSavingSimulation] = useState(false);
+  const [simulationMessage, setSimulationMessage] = useState("");
   const [savingConnection, setSavingConnection] = useState(false);
   const [connectionMessage, setConnectionMessage] = useState("");
   const [historyError, setHistoryError] = useState("");
@@ -822,7 +828,7 @@ export function TankDetailsPage() {
         const currentTank = data.tank;
         setState({ tank: currentTank, loading: false, error: "" });
         const config = currentTank.tinkercadConnection || {};
-        setConnection({ circuitUrl: config.circuitUrl || "", sensorHeightCm: config.sensorHeightCm || "", enabled: Boolean(config.enabled) });
+        setConnection({ circuitUrl: config.circuitUrl || "", savedCircuits: config.savedCircuits || [], sensorHeightCm: config.sensorHeightCm || "", enabled: Boolean(config.enabled) });
       })
       .catch((error) => setState({ tank: null, loading: false, error: error.response?.data?.message || "Tank could not be loaded." }));
     loadReadings();
@@ -837,6 +843,7 @@ export function TankDetailsPage() {
     try {
       const { data } = await api.patch(`/tanks/${id}/tinkercad`, {
         ...connection,
+        savedCircuits: connection.savedCircuits || [],
         sensorHeightCm: Number(connection.sensorHeightCm),
       });
       setConnection(data.tinkercadConnection);
@@ -848,6 +855,20 @@ export function TankDetailsPage() {
       setSavingConnection(false);
     }
   }
+
+  useEffect(() => {
+    if (!simulationEnabled || !state.tank) return undefined;
+    const timer = window.setInterval(async () => {
+      setSimulationValue(current => {
+        const next = Math.max(0, Math.min(100, current + (Math.random() * 12 - 6)));
+        api.post('/tanks/' + id + '/tinkercad/simulate', { waterPercent: Number(next.toFixed(1)), tankHeightCm: Number(connection.sensorHeightCm || state.tank.dimensions?.height * 100 || 0) })
+          .then(() => loadReadings())
+          .catch(error => setSimulationMessage(error.response?.data?.message || 'Simulation bridge error.'));
+        return Number(next.toFixed(1));
+      });
+    }, simulationRate);
+    return () => window.clearInterval(timer);
+  }, [simulationEnabled, simulationRate, id, state.tank?._id, connection.sensorHeightCm]);
 
   const tank = state.tank;
   const dimensions = tank?.dimensions || {};
@@ -919,7 +940,24 @@ export function TankDetailsPage() {
                 {connection.circuitUrl && <a href={connection.circuitUrl} target="_blank" rel="noreferrer">Open circuit in Tinkercad ↗</a>}
                 {connectionMessage && <p className="form-message">{connectionMessage}</p>}
               </form>
-              <p className="tank-tinkercad-help">To send live readings, install the HydroOS Tinkercad bridge userscript and configure its Tank ID, bridge token, and sensor height. The circuit URL alone does not stream data.</p>
+              <div className="mt-4 rounded-xl border border-dashed border-teal-300 bg-teal-50/60 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2"><div><h4 className="font-bold text-teal-950">Public Tinkercad Circuit mode</h4><p className="text-sm text-teal-800">Save multiple public circuits and switch the active preview without changing the physical-hardware path.</p></div><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-teal-800">Simulation</span></div>
+                <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_2fr_auto]">
+                  <input value={circuitName} onChange={e=>setCircuitName(e.target.value)} placeholder="Circuit name" aria-label="Circuit name" className="rounded-lg border border-teal-200 bg-white px-3 py-2 text-sm"/>
+                  <input value={connection.circuitUrl} onChange={e=>setConnection(v=>({...v,circuitUrl:e.target.value}))} placeholder="https://www.tinkercad.com/things/…" aria-label="Public Tinkercad circuit URL" className="rounded-lg border border-teal-200 bg-white px-3 py-2 text-sm"/>
+                  <button type="button" className="module-action-button" disabled={!canManage || !/^https:\/\/www\.tinkercad\.com\/things\//i.test(connection.circuitUrl)} onClick={()=>{const item={name:circuitName.trim()||'Public circuit '+(connection.savedCircuits.length+1),url:connection.circuitUrl.trim()};setConnection(v=>({...v,savedCircuits:[...v.savedCircuits.filter(x=>x.url!==item.url),item]}));setCircuitName('');setConnectionMessage('Circuit added. Save connection to persist it.');}}>Add circuit</button>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {(connection.savedCircuits||[]).map((item,index)=><div key={item.url} className="flex items-center gap-2 rounded-lg border border-teal-200 bg-white px-3 py-2 text-sm"><button type="button" className="font-semibold text-teal-900" onClick={()=>setConnection(v=>({...v,circuitUrl:item.url}))}>{item.name||'Circuit '+(index+1)}</button><button type="button" aria-label={'Remove '+item.name} disabled={!canManage} onClick={()=>setConnection(v=>({...v,savedCircuits:v.savedCircuits.filter(x=>x.url!==item.url)}))}>×</button></div>)}
+                </div>
+                {connection.circuitUrl && <div className="mt-3 overflow-hidden rounded-xl border border-teal-200 bg-white"><div className="flex flex-wrap items-center justify-between gap-2 p-3"><strong className="text-sm text-teal-950">Active public circuit preview</strong><a className="text-sm font-semibold text-teal-700 underline" href={connection.circuitUrl} target="_blank" rel="noreferrer">Open in Tinkercad ↗</a></div><iframe title="Public Tinkercad circuit" src={connection.circuitUrl} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" className="h-80 w-full border-0" onError={()=>setSimulationMessage('Tinkercad may block embedding. Use Open in Tinkercad instead.')}/><p className="px-3 pb-3 text-xs text-slate-500">If Tinkercad blocks embedding, open the circuit in a new tab. The share URL itself does not provide raw telemetry.</p></div>}
+                <div className="mt-4 rounded-lg border border-teal-200 bg-white p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2"><div><strong className="text-sm text-teal-950">HydroOS simulated telemetry bridge</strong><p className="text-xs text-slate-500">Automatic test values are sent to the authorized tank telemetry API.</p></div><label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={simulationEnabled} onChange={e=>setSimulationEnabled(e.target.checked)}/>Auto cycle</label></div>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto]"><label className="text-xs font-semibold text-slate-600">Water level (%)<input type="number" min="0" max="100" value={simulationValue} onChange={e=>setSimulationValue(Math.max(0,Math.min(100,Number(e.target.value))))} className="mt-1 w-full rounded-lg border p-2 text-sm"/></label><label className="text-xs font-semibold text-slate-600">Update interval<select value={simulationRate} onChange={e=>setSimulationRate(Number(e.target.value))} className="mt-1 w-full rounded-lg border p-2 text-sm"><option value="1000">1 second</option><option value="2500">2.5 seconds</option><option value="5000">5 seconds</option></select></label><button type="button" disabled={savingSimulation} onClick={async()=>{setSavingSimulation(true);setSimulationMessage('');try{await api.post('/tanks/'+id+'/tinkercad/simulate',{waterPercent:Number(simulationValue),tankHeightCm:Number(connection.sensorHeightCm||tank?.dimensions?.height*100||0)});await loadReadings();setSimulationMessage('Simulation reading sent and charts refreshed.');}catch(error){setSimulationMessage(error.response?.data?.message||'Could not send simulation reading. Check tank height and access.');}finally{setSavingSimulation(false);}}} className="module-action-button self-end">{savingSimulation?'Sending…':'Send test reading'}</button></div>
+                  {simulationMessage && <p role="status" className="mt-2 text-xs text-teal-800">{simulationMessage}</p>}
+                </div>
+              </div>
+              <p className="tank-tinkercad-help">Physical sensor hardware and its bridge remain available independently. Public circuit previews may be blocked by Tinkercad browser embedding policy; telemetry is delivered through the authenticated HydroOS bridge.</p>
             </div>
             <div className="detail-card">
               <div className="module-header"><div><h3>Live water monitoring</h3><p>{latest ? `Last reading: ${new Date(latest.measuredAt).toLocaleString()}` : "Waiting for the first Tinkercad reading…"}</p></div><span className={`status-pill ${latest ? "active" : "suspended"}`}>{latest ? "Receiving data" : "No readings"}</span></div>
