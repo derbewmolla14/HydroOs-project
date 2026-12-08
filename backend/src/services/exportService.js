@@ -64,8 +64,11 @@ export async function collectTankHistory({ user, tankId, from, to, readingStatus
     return { tank, rows, filters: { start, end, readingStatus: requestedStatus || null }, generatedAt: new Date() };
 }
 
-export function createTankHistoryWorkbook(report) {
+export function createTankHistoryWorkbook(report, requestedSections) {
     const { tank, rows, filters, generatedAt } = report;
+    const allowedSections = new Set(['summary', 'levels', 'quality']);
+    const selectedSections = requestedSections ? String(requestedSections).split(',').filter((section) => allowedSections.has(section)) : [...allowedSections];
+    if (!selectedSections.length) throw Object.assign(new Error('Select at least one supported report section.'), { statusCode: 400 });
     const workbook = XLSX.utils.book_new();
     const summaryRows = [
         { Field: 'Tank name', Value: tank.name },
@@ -79,10 +82,10 @@ export function createTankHistoryWorkbook(report) {
     summaryRows.push({ Field: 'Minimum water level', Value: levels.length ? Math.min(...levels) : 'No data' });
     summaryRows.push({ Field: 'Maximum water level', Value: levels.length ? Math.max(...levels) : 'No data' });
     summaryRows.push({ Field: 'Average water level', Value: levels.length ? levels.reduce((sum, value) => sum + value, 0) / levels.length : 'No data' });
-    XLSX.utils.book_append_sheet(workbook, worksheet(summaryRows, ['Field', 'Value']), 'Tank Summary');
-    XLSX.utils.book_append_sheet(workbook, worksheet(rows.map((row) => ({ Date: row.date, 'Water level': row.waterLevel, 'Water volume (L)': row.waterVolume, 'Water percentage': row.waterPercentage, 'Device status': row.deviceStatus, 'Reading status': row.readingStatus })), ['Date', 'Water level', 'Water volume (L)', 'Water percentage', 'Device status', 'Reading status']), 'Historical Readings');
+    if (selectedSections.includes('summary')) XLSX.utils.book_append_sheet(workbook, worksheet(summaryRows, ['Field', 'Value']), 'Tank Summary');
+    if (selectedSections.includes('levels')) XLSX.utils.book_append_sheet(workbook, worksheet(rows.map((row) => ({ Date: row.date, 'Water level': row.waterLevel, 'Water volume (L)': row.waterVolume, 'Water percentage': row.waterPercentage, 'Device status': row.deviceStatus, 'Reading status': row.readingStatus })), ['Date', 'Water level', 'Water volume (L)', 'Water percentage', 'Device status', 'Reading status']), 'Historical Readings');
     const qualityRows = rows.filter((row) => Object.keys(row.waterQuality).length).map((row) => ({ Date: row.date, ...row.waterQuality }));
-    if (qualityRows.length) XLSX.utils.book_append_sheet(workbook, worksheet(qualityRows, ['Date', ...Object.keys(qualityRows[0]).filter((key) => key !== 'Date')]), 'Water Quality History');
+    if (selectedSections.includes('quality') && qualityRows.length) XLSX.utils.book_append_sheet(workbook, worksheet(qualityRows, ['Date', ...Object.keys(qualityRows[0]).filter((key) => key !== 'Date')]), 'Water Quality History');
     return XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx', cellDates: true });
 }
 
