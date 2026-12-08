@@ -8,6 +8,7 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext";
 import { api } from "../../api";
 import { getDashboardSocket } from "../../realtime/socket";
+import { TinkercadDemoControl } from "../TinkercadDemoControl";
 
 const accessRoles = ["SUPER_ADMIN", "ORGANIZATION_ADMIN", "SUB_ADMIN"];
 const navigation = [
@@ -221,7 +222,10 @@ export function AdminLayout({ children, title = "Dashboard" }) {
             </div>
           </div>
         </header>
-        <main className="admin-main min-h-[calc(100vh-76px)] min-w-0 px-[clamp(14px,4vw,54px)] py-[clamp(20px,4vw,45px)]">{children}</main>
+        <main className="admin-main min-h-[calc(100vh-76px)] min-w-0 px-[clamp(14px,4vw,54px)] py-[clamp(20px,4vw,45px)]">
+          {["/irrigation", "/irrigation/soil-moisture", "/irrigation/valves", "/tanks", "/water-quality"].some((path) => activePath === path || activePath.startsWith(path + "/")) && <TinkercadDemoControl section={activePath.startsWith("/irrigation") ? "Irrigation Control" : activePath.startsWith("/water-quality") ? "Water Quality" : "Water Tank"} />}
+          {children}
+        </main>
       </div>
     </div>
   );
