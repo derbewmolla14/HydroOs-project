@@ -880,6 +880,7 @@ export function TankDetailsPage() {
     const x = readings.length > 1 ? index / (readings.length - 1) * 100 : 50;
     return `${x},${100 - Number(reading.waterPercent || 0)}`;
   }).join(" ");
+  const chartBars = readings.slice(-8);
   const pieStyle = { background: `conic-gradient(#0d9488 ${percent}%, #e2e8f0 0)` };
 
   return (
@@ -969,13 +970,14 @@ export function TankDetailsPage() {
               </div>
               <div className="tank-analytics-grid">
                 <div className="tank-chart-card"><h4>Water level trend</h4>
-                  {readings.length ? <svg viewBox="0 0 100 100" role="img" aria-label="Water level percentage history" preserveAspectRatio="none"><polyline points={chartPoints} fill="none" stroke="#0d9488" strokeWidth="2.5" vectorEffect="non-scaling-stroke" /></svg> : <p>No history yet.</p>}
+                  {readings.length ? <svg viewBox="0 0 100 100" role="img" aria-label="Water level percentage area trend" preserveAspectRatio="none"><polygon points={`0,100 ${chartPoints} 100,100`} fill="#0d9488" fillOpacity="0.16"/><polyline points={chartPoints} fill="none" stroke="#0d9488" strokeWidth="2.5" vectorEffect="non-scaling-stroke" /></svg> : <p>No history yet.</p>}
                 </div>
                 <div className="tank-chart-card tank-pie-card"><h4>Filled vs. empty</h4><div className="tank-pie" style={pieStyle}><span>{latest ? `${percent.toFixed(1)}%` : "—"}</span></div><small>Filled {latest ? percent.toFixed(1) : 0}% · Empty {latest ? (100 - percent).toFixed(1) : 100}%</small></div>
+                <div className="tank-chart-card"><h4>Recent reading comparison</h4>{chartBars.length ? <div className="flex h-36 items-end gap-2 border-b border-slate-200 px-2 pt-3">{chartBars.map((reading,index)=><div key={reading._id||index} className="flex min-w-0 flex-1 flex-col items-center justify-end gap-1"><span className="text-[10px] font-semibold text-slate-600">{Number(reading.waterPercent).toFixed(0)}%</span><div title={new Date(reading.measuredAt).toLocaleString()} className="w-full max-w-8 rounded-t bg-teal-600" style={{height:Math.max(4,Number(reading.waterPercent||0)*1.05)+'px'}}/><small className="text-[9px] text-slate-400">{new Date(reading.measuredAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</small></div>)}</div> : <p>No history yet.</p>}</div>
               </div>
               <div className="tank-chart-card"><h4>Recent readings</h4>
                 {historyError && <p className="form-message error">{historyError}</p>}
-                {readings.length ? <div className="tank-reading-list">{readings.slice(-12).reverse().map((reading) => <div key={reading._id}><span>{new Date(reading.measuredAt).toLocaleString()}</span><strong>{Number(reading.waterPercent).toFixed(1)}%</strong><small>{Number(reading.distanceCm).toFixed(1)} cm</small></div>)}</div> : <p>Connect the sensor to populate live analytics.</p>}
+                {readings.length ? <div className="tank-reading-list">{readings.slice(-12).reverse().map((reading) => <div key={reading._id}><span>{new Date(reading.measuredAt).toLocaleString()}</span><strong>{Number(reading.waterPercent).toFixed(1)}%</strong><small>{Number(reading.distanceCm).toFixed(1)} cm · {reading.source || "Sensor"}</small></div>)}</div> : <p>Connect the sensor to populate live analytics.</p>}
               </div>
             </div>
             <div className="detail-card">
