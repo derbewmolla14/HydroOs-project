@@ -95,6 +95,7 @@ export function UserManagementPage() {
     setForm({
       ...initialForm,
       ...item,
+      permissions: item.permissions || [],
       organizationId: item.organizationId || "",
     });
     setMessage({ error: "", success: "", token: "" });
@@ -397,6 +398,12 @@ export function UserManagementPage() {
                     onChange={updateForm}
                   />
                 </label>
+                {form.id && form.role === "OPERATOR" && (
+                  <label className="form-span-two flex items-start gap-3 rounded-xl border border-[#dcebe5] bg-[#f7fbf9] p-3">
+                    <input type="checkbox" checked={(form.permissions || []).includes("tinkercad:demo:view")} onChange={(event) => setForm((current) => ({ ...current, permissions: event.target.checked ? [...new Set([...(current.permissions || []), "tinkercad:demo:view"])] : (current.permissions || []).filter((permission) => permission !== "tinkercad:demo:view") }))} />
+                    <span><strong>Allow read-only Tinkercad Demo viewing</strong><small className="block text-xs text-[#78918e]">Allows this operator to view the organization demo feed when the Admin enables it. No circuit editing or launch controls are granted.</small></span>
+                  </label>
+                )}
                 <label>
                   Role
                   <select name="role" value={form.role} onChange={updateForm}>
