@@ -9,7 +9,13 @@ export function AuthProvider({ children }) {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
+        const handleSessionExpired = () => {
+            setUser(null);
+            disconnectDashboardSocket();
+        };
+        window.addEventListener('hydroos:session-expired', handleSessionExpired);
         api.get('/auth/me').then(({ data }) => setUser(data.user)).catch(() => setUser(null)).finally(() => setLoading(false));
+        return () => window.removeEventListener('hydroos:session-expired', handleSessionExpired);
     }, []);
 
     useEffect(() => {
