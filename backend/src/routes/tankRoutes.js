@@ -98,8 +98,11 @@ router.post('/:tankId/tinkercad/simulate', requireRoles('SUPER_ADMIN', 'ORGANIZA
         const reading = await TinkercadReading.create({ tankId: tank._id, organizationId: tank.organizationId, measuredAt: new Date(), distanceCm, waterLevelCm, waterPercent, waterVolumeLiters, source: 'Public Tinkercad Simulation' });
         tank.currentWaterLevel = waterVolumeLiters; tank.lastMeasuredAt = reading.measuredAt; await tank.save();
         const payload = reading.toObject();
-        req.app.get('io')?.to('tank:' + tank.id).emit('tinkercad:reading', payload);
-        req.app.get('io')?.emit('water-level:update', { tankId: tank.id, distanceCm, waterLevelCm, waterPercent, tankHeightCm, waterVolumeLiters, source: 'Public Tinkercad Simulation', updatedAt: reading.measuredAt.toISOString() });
+        const io = req.app.get('io');
+        const liveUpdate = { tankId: tank.id, distanceCm, waterLevelCm, waterPercent, tankHeightCm, waterVolumeLiters, source: 'Public Tinkercad Simulation', updatedAt: reading.measuredAt.toISOString() };
+        // Broadcast only to the tank's organization and the platform-wide Super Admin room.
+        io?.to('organization:' + tank.organizationId.toString()).emit('water-level:update', liveUpdate);
+        io?.to('organization:platform').emit('water-level:update', liveUpdate);
         await recordAudit({ actorUserId: req.user.id, action: 'TINKERCAD_SIMULATION_READING', resourceType: 'Tank', resourceId: tank.id, organizationId: tank.organizationId, metadata: { waterPercent, source: 'Public Tinkercad Simulation' }, ipAddress: req.ip });
         res.status(201).json({ success: true, reading: payload });
     } catch (error) { next(error); }
