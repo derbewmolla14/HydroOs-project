@@ -84,17 +84,34 @@ export function TinkercadDemoControl({ section = "HydroOS" }) {
 
   useEffect(() => {
     let alive = true;
-    const load = () => api.get("/tinkercad-demo/status", { headers: { "Cache-Control": "no-cache" } }).then(({data}) => { if (alive) { setShared(data); setApproved(data.approved === true); setRequestStatus(data.requestStatus || null); setRequestPending(["ACTIVE", "ACKNOWLEDGED", "SNOOZED"].includes(data.requestStatus)); if (canControl) setDemoOn(data.active === true); } }).catch(() => { if (alive) setShared({permitted:false,active:false,readings:[]}); });
+    const load = () => api.get("/tinkercad-demo/status", { params: { _ts: Date.now() }, headers: { "Cache-Control": "no-cache", Pragma: "no-cache" } }).then(({data}) => { if (alive) { setShared(data); setApproved(data.approved === true); setRequestStatus(data.requestStatus || null); setRequestPending(["ACTIVE", "ACKNOWLEDGED", "SNOOZED"].includes(data.requestStatus)); if (canControl) setDemoOn(data.active === true); } }).catch(() => { if (alive) setShared({permitted:false,active:false,readings:[]}); });
     load();
     const timer = window.setInterval(load, 3000);
     const socket = getDashboardSocket();
     const status = data => { setShared(current => ({...current,...data})); if (canControl) setDemoOn(data.active === true); };
     const decision = data => { setApproved(data.approved === true); setRequestStatus(data.status); setRequestPending(false); setRequestMessage(data.status === "APPROVED" ? "Approved — full display unlocked." : "Request dismissed — full display remains locked."); load(); };
-    const reading = data => setShared(current => current.active ? ({...current,readings:data.readings || [...(current.readings || []),data.reading].slice(-30)}) : current);
+    const reading = data => setShared(current => {
+      if (!current.permitted || data.active !== true) return current;
+      return { ...current, active: true, activeUntil: data.activeUntil || current.activeUntil, readings: data.readings || [...(current.readings || []), data.reading].filter(Boolean).slice(-30) };
+    });
+    const refresh = () => load();
+    const onVisible = () => { if (document.visibilityState === "visible") load(); };
     socket.on("tinkercad-demo:status", status);
     socket.on("tinkercad-demo:request-decision", decision);
     socket.on("tinkercad-demo:reading", reading);
-    return () => { alive=false; window.clearInterval(timer); socket.off("tinkercad-demo:status",status); socket.off("tinkercad-demo:request-decision",decision); socket.off("tinkercad-demo:reading",reading); };
+    socket.on("connect", refresh);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      alive=false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisible);
+      socket.off("connect", refresh);
+      socket.off("tinkercad-demo:status",status);
+      socket.off("tinkercad-demo:request-decision",decision);
+      socket.off("tinkercad-demo:reading",reading);
+    };
   }, [canControl]);
   async function askForAllInformation() {
     if (requestPending) return;
