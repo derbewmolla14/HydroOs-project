@@ -41,7 +41,7 @@ router.post('/request-display-all', async (req, res, next) => {
         const requesterName = [req.user.firstName || req.user.firstname, req.user.lastName || req.user.lastname].filter(Boolean).join(' ') || req.user.username || req.user.email || 'Unknown user';
         const config = await Organization.findById(organizationId).select('name settings.tinkercadDemo').lean();
         if (!config) return res.status(404).json({ success: false, message: 'Organization not found.' });
-        const recipients = await User.find({ organizationId, role: { $in: adminRoles }, status: 'active' }).select('_id').lean();
+        const recipients = await User.find({ status: 'active', $or: [{ organizationId, role: { $in: ['ORGANIZATION_ADMIN', 'SUB_ADMIN'] } }, { role: 'SUPER_ADMIN' }] }).select('_id').lean();
         if (!recipients.length) return res.status(409).json({ success: false, message: 'No active organization administrator is available.' });
         const state = config.settings?.tinkercadDemo || {};
         const alert = await Alert.create({
