@@ -80,7 +80,6 @@ export function TinkercadDemoControl({ section = "HydroOS" }) {
   }, [popup, sessionOpen]);
 
   useEffect(() => {
-    if (canControl) return undefined;
     let alive = true;
     const load = () => api.get("/tinkercad-demo/status").then(({data}) => { if (alive) setShared(data); }).catch(() => { if (alive) setShared({permitted:false,active:false,readings:[]}); });
     load();
