@@ -29,7 +29,7 @@ router.get('/status', async (req, res, next) => {
         const hasViewerPermission = (req.user.permissions || []).includes('tinkercad:demo:view');
         const canView = isAdmin || (config.viewerEnabled === true && hasViewerPermission);
         const active = config.active === true && canView;
-        res.json({ success: true, permitted: canView, active, url: canView ? config.url || '' : '', updatedBy: config.updatedBy || null, updatedAt: config.updatedAt || null, readings: active ? config.readings || [] : [] });
+        res.json({ success: true, permitted: canView, viewerEnabled: config.viewerEnabled === true, active, url: canView ? config.url || '' : '', updatedBy: config.updatedBy || null, updatedAt: config.updatedAt || null, readings: active ? config.readings || [] : [] });
     } catch (error) { next(error); }
 });
 
