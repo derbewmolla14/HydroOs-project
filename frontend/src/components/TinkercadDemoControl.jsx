@@ -117,21 +117,28 @@ export function TinkercadDemoControl({ section = "HydroOS" }) {
     if (requestPending) return;
     setRequestPending(true);
     setRequestMessage("Sending request...");
+    let response;
     try {
-      const { data } = await api.post("/tinkercad-demo/request-display-all");
-      setRequestPending(true);
-      setRequestStatus("ACTIVE");
-      setRequestMessage(data.message || "Request sent — Pending Admin Approval.");
-      // Reconcile with the persisted server state so refresh and duplicate retries
-      // show the same request status as the Admin notification workflow.
+      response = await api.post("/tinkercad-demo/request-display-all");
+    } catch (error) {
+      setRequestPending(false);
+      setRequestMessage(error.response?.data?.message || "Request could not be sent. Please try again.");
+      return;
+    }
+    // The request is persisted at this point. Do not turn Pending back off if a
+    // follow-up status refresh temporarily fails.
+    setRequestPending(true);
+    setRequestStatus("ACTIVE");
+    setRequestMessage(response.data.message || "Request sent — Pending Admin Approval.");
+    try {
       const statusResponse = await api.get("/tinkercad-demo/status", { params: { _ts: Date.now() }, headers: { "Cache-Control": "no-cache", Pragma: "no-cache" } });
       setShared(statusResponse.data);
       setApproved(statusResponse.data.approved === true);
       setRequestStatus(statusResponse.data.requestStatus || "ACTIVE");
       setRequestPending(["ACTIVE", "ACKNOWLEDGED", "SNOOZED"].includes(statusResponse.data.requestStatus || "ACTIVE"));
-    } catch (error) {
-      setRequestPending(false);
-      setRequestMessage(error.response?.data?.message || "Request could not be sent. Please try again.");
+    } catch {
+      // Polling/socket refresh will reconcile the status; preserve the confirmed
+      // Pending UI instead of reporting a successful submission as a failure.
     }
   }
   const latest = history[history.length - 1];
