@@ -11,32 +11,35 @@ const required = (name) => {
     return value || undefined;
 };
 
-const normalizeOrigin = (raw) => {
-    const value = String(raw || '').trim();
-    if (!value) return null;
+export const normalizeOrigin = (raw) => {
+    let value = String(raw || '').trim();
+    // Render dashboard values are sometimes pasted with surrounding quotes.
+    value = value.replace(/^["']|["']$/g, '').trim();
+    if (!value || value === '*') return null; // Never allow wildcard credentialed CORS.
     try {
-        // Vercel's VERCEL_URL may be supplied without a scheme; URL.origin
-        // also removes trailing slashes, paths, query strings, and casing.
         const candidate = /^https?:\/\//i.test(value) ? value : `https://${value}`;
         const parsed = new URL(candidate);
-        if (!['http:', 'https:'].includes(parsed.protocol)) return null;
-        return parsed.origin;
+        if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) return null;
+        return parsed.origin.toLowerCase();
     } catch {
         return null;
     }
 };
 
 const parseOrigins = () => {
-    const configuredOrigins = [
+    const configuredValues = [
         process.env.CLIENT_ORIGINS,
         process.env.CLIENT_ORIGIN,
         process.env.CLIENT_URL,
         process.env.CORS_ORIGIN,
         process.env.FRONTEND_URL,
         process.env.HYDROOS_FRONTEND_URL,
-        process.env.VERCEL_URL
-    ].filter(Boolean).flatMap((value) => value.split(','));
+        process.env.VERCEL_URL,
+        process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ].filter(Boolean);
 
+    // Accept comma/semicolon/newline/space-separated Render values.
+    const configuredOrigins = configuredValues.flatMap((value) => value.split(/[,;\s]+/));
     const defaultOrigins = [
         'https://hydro-os-project-ofqb.vercel.app',
         'http://localhost:5173',
