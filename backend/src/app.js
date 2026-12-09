@@ -35,14 +35,34 @@ export function createApp(io) {
     const app = express();
     app.set('io', io);
     app.set('trust proxy', 1);
-    // Standalone Tinkercad bridge endpoint: public wildcard CORS, isolated from authenticated API CORS.
+    const allowedOrigins = new Set(env.clientOrigins);
+    const corsOptions = {
+        origin(origin, callback) {
+            // Non-browser/server-to-server requests have no Origin header.
+            if (!origin) return callback(null, true);
+            let normalized;
+            try { normalized = new URL(origin).origin; } catch { normalized = ''; }
+            if (normalized && allowedOrigins.has(normalized)) return callback(null, true);
+            const error = new Error('CORS origin is not allowed.');
+            error.statusCode = 403;
+            error.code = 'CORS_ORIGIN_DENIED';
+            return callback(error);
+        },
+        credentials: true,
+        methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+        allowedHeaders: ['Authorization', 'Content-Type', 'X-HydroOS-Bridge-Token'],
+        optionsSuccessStatus: 204
+    };
+    // Apply the same origin policy before every API route, including legacy
+    // water-level aliases and bridge endpoints. Credentials remain enabled.
+    app.use(cors(corsOptions));
+    app.options(/.*/, cors(corsOptions));
+
+    // Standalone water-level bridge routes retain their existing API paths.
     app.use('/api/water-level', waterLevelRoutes);
     app.use('/api/v1/water-level', waterLevelRoutes);
-    // Tinkercad browser bridge: isolated shared-secret endpoint; OPTIONS is allowed for CORS preflight.
+    // Shared-secret Tinkercad bridge; CORS is centralized above.
     app.use('/api/tank-readings', (req, res, next) => {
-        res.setHeader('Access-Control-Allow-Origin', '*');
-        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-HydroOS-Bridge-Token');
         if (req.method === 'OPTIONS') return res.sendStatus(204);
         if (!env.tinkercadBridgeToken) {
             return res.status(503).json({ ok: false, message: 'Tinkercad bridge is not configured on this server.' });
@@ -52,18 +72,6 @@ export function createApp(io) {
         }
         return next();
     }, tinkercadBridgeRoutes);
-    const corsOptions = {
-        origin(origin, callback) {
-            if (!origin || env.clientOrigins.includes(origin)) return callback(null, true);
-            return callback(new Error('CORS origin is not allowed.'));
-        },
-        credentials: true,
-        methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-        allowedHeaders: ['Authorization', 'Content-Type'],
-        optionsSuccessStatus: 204
-    };
-    app.use(cors(corsOptions));
-    app.options(/.*/, cors(corsOptions));
     app.use(cookieParser());
     app.use(express.json({ limit: '1mb' }));
     app.use(express.urlencoded({ extended: true, limit: '1mb' }));
