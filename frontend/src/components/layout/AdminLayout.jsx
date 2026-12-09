@@ -221,6 +221,9 @@ export function AdminLayout({ children, title = "Dashboard" }) {
       </aside>
       {mobileOpen && <button className="mobile-overlay" onClick={() => setMobileOpen(false)} aria-label="Close navigation"/>}
       <div className="admin-content ml-[246px] w-[calc(100%-246px)] transition-[margin,width] duration-200">
+        <div className={["/home", "/dashboard", "/irrigation", "/irrigation/soil-moisture", "/irrigation/valves", "/tanks", "/water-quality"].some((path) => activePath === path || activePath.startsWith(path + "/")) ? "" : "hidden"}>
+          <TinkercadDemoControl section={activePath.startsWith("/irrigation") ? "Irrigation Control" : activePath.startsWith("/water-quality") ? "Water Quality" : activePath.startsWith("/home") || activePath.startsWith("/dashboard") ? "Dashboard" : "Water Tank"} />
+        </div>
         <header className="admin-topbar flex h-[76px] items-center border-b border-[#e4ece9] bg-white px-[clamp(20px,3vw,42px)]">
           <button className="sidebar-toggle grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-[#dfeae6] bg-white text-[#587a77]"
             onClick={() => isMobile ? setMobileOpen(true) : setCollapsed((value) => !value)} aria-label={isMobile ? "Open navigation menu" : "Toggle sidebar"} aria-expanded={isMobile ? mobileOpen : undefined}>
@@ -264,7 +267,7 @@ export function AdminLayout({ children, title = "Dashboard" }) {
           </div>
         </header>
         <main className="admin-main min-h-[calc(100vh-76px)] min-w-0 px-[clamp(14px,4vw,54px)] py-[clamp(20px,4vw,45px)]">
-          {["/home", "/dashboard", "/irrigation", "/irrigation/soil-moisture", "/irrigation/valves", "/tanks", "/water-quality"].some((path) => activePath === path || activePath.startsWith(path + "/")) && <TinkercadDemoControl section={activePath.startsWith("/irrigation") ? "Irrigation Control" : activePath.startsWith("/water-quality") ? "Water Quality" : "Water Tank"} />}
+
           {children}
         </main>
       </div>
