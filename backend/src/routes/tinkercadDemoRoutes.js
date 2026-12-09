@@ -73,7 +73,8 @@ router.patch('/requests/:requestId/decision', requireRoles(...adminRoles), async
     try {
         const decision = req.body.decision;
         if (!['APPROVED', 'DISMISSED'].includes(decision)) return res.status(400).json({ success: false, message: 'Decision must be APPROVED or DISMISSED.' });
-        const organizationId = req.user.role === 'SUPER_ADMIN' ? req.body.organizationId : req.user.organizationId;
+        const requestedAlert = req.user.role === 'SUPER_ADMIN' ? await Alert.findById(req.params.requestId).select('organizationId').lean() : null;
+        const organizationId = req.user.role === 'SUPER_ADMIN' ? (req.body.organizationId || requestedAlert?.organizationId?.toString()) : req.user.organizationId;
         if (!organizationId) return res.status(400).json({ success: false, message: 'Organization is required.' });
         const alert = await Alert.findOne({ _id: req.params.requestId, organizationId, category: 'DEVICE', conditionKey: { $regex: '^TINKERCAD_DISPLAY_REQUEST:' } });
         if (!alert) return res.status(404).json({ success: false, message: 'Tinkercad display request not found.' });
@@ -111,7 +112,6 @@ router.patch('/settings', requireRoles(...adminRoles), async (req, res, next) =>
             updatedAt: new Date()
         };
         if (nextConfig.url && !/^https:\/\/www\.tinkercad\.com\/things\//i.test(nextConfig.url)) return res.status(400).json({ success: false, message: 'A valid public Tinkercad circuit URL is required.' });
-        if (!nextConfig.viewerEnabled || !nextConfig.active) nextConfig.active = false;
         organization.set('settings.tinkercadDemo', nextConfig);
         await organization.save();
         const io = req.app.get('io');
