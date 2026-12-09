@@ -3,7 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { fileURLToPath } from 'node:url';
-import { env } from './config/env.js';
+import { env, normalizeOrigin } from './config/env.js';
 import { logger } from './config/logger.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { registerLegacyRoutes } from './legacy/legacyRoutes.js';
@@ -35,29 +35,34 @@ export function createApp(io) {
     const app = express();
     app.set('io', io);
     app.set('trust proxy', 1);
-    const allowedOrigins = new Set(env.clientOrigins);
+    const allowedOrigins = new Set(env.clientOrigins.map(normalizeOrigin).filter(Boolean));
+    // Reject untrusted browser origins explicitly before cors() so expected
+    // policy denials never become unhandled Express errors.
+    app.use((req, res, next) => {
+        const requestOrigin = req.get('Origin');
+        if (!requestOrigin) return next(); // Server-to-server / CLI requests.
+        const normalizedOrigin = normalizeOrigin(requestOrigin);
+        if (normalizedOrigin && allowedOrigins.has(normalizedOrigin)) return next();
+        logger.warn('CORS request rejected', {
+            method: req.method,
+            path: req.originalUrl,
+            origin: requestOrigin
+        });
+        return res.status(403).json({ success: false, error: 'CORS origin is not allowed.' });
+    });
     const corsOptions = {
         origin(origin, callback) {
-            // Non-browser/server-to-server requests have no Origin header.
+            // The explicit policy middleware above has already validated it.
             if (!origin) return callback(null, true);
-            let normalized;
-            try { normalized = new URL(origin).origin; } catch { normalized = ''; }
-            if (normalized && allowedOrigins.has(normalized)) return callback(null, true);
-            const error = new Error('CORS origin is not allowed.');
-            error.statusCode = 403;
-            error.code = 'CORS_ORIGIN_DENIED';
-            return callback(error);
+            return callback(null, true);
         },
         credentials: true,
         methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
         allowedHeaders: ['Authorization', 'Content-Type', 'X-HydroOS-Bridge-Token'],
         optionsSuccessStatus: 204
     };
-    // Apply the same origin policy before every API route, including legacy
-    // water-level aliases and bridge endpoints. Credentials remain enabled.
     app.use(cors(corsOptions));
     app.options(/.*/, cors(corsOptions));
-
     // Standalone water-level bridge routes retain their existing API paths.
     app.use('/api/water-level', waterLevelRoutes);
     app.use('/api/v1/water-level', waterLevelRoutes);
