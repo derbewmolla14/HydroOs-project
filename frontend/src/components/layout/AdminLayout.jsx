@@ -62,6 +62,9 @@ export function AdminLayout({ children, title = "Dashboard" }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [headerNotifications, setHeaderNotifications] = useState([]);
+  const [notificationOpen, setNotificationOpen] = useState(false);
+  const [notificationBusy, setNotificationBusy] = useState("");
   const [expanded, setExpanded] = useState({});
   const systemRole = user?.systemRole || user?.role;
   const dashboardPath = systemRole === "OPERATOR" || systemRole === "user" ? "/home" : "/dashboard";
@@ -109,14 +112,33 @@ export function AdminLayout({ children, title = "Dashboard" }) {
     return () => window.removeEventListener("resize", updateViewport);
   }, []);
 
+  async function loadHeaderNotifications() {
+    try {
+      const { data } = await api.get("/notifications", { params: { page: 1, limit: 8 } });
+      setUnread(Number(data.unread || 0));
+      setHeaderNotifications(data.items || []);
+    } catch {}
+  }
+
+  async function decideHeaderRequest(notification, decision) {
+    const alert = notification.alertId;
+    if (!alert?._id || notificationBusy) return;
+    setNotificationBusy(alert._id);
+    try {
+      await api.patch("/tinkercad-demo/requests/" + alert._id + "/decision", { decision, note: decision === "APPROVED" ? "Full read-only Tinkercad display approved." : "Request dismissed by administrator." });
+      await loadHeaderNotifications();
+    } catch (error) { window.alert(error.response?.data?.message || "Could not update this Tinkercad request."); }
+    finally { setNotificationBusy(""); }
+  }
+
   useEffect(() => {
-    api.get("/notifications").then(({ data }) => setUnread(data.unread)).catch(() => {});
+    loadHeaderNotifications();
     const socket = getDashboardSocket();
-    const onNotification = () => setUnread((value) => value + 1);
+    const onNotification = () => loadHeaderNotifications();
     socket.on("notification:new", onNotification);
-    return () => {
-      socket.off("notification:new", onNotification);
-    };
+    socket.on("connect", onNotification);
+    const timer = window.setInterval(loadHeaderNotifications, 10000);
+    return () => { window.clearInterval(timer); socket.off("notification:new", onNotification); socket.off("connect", onNotification); };
   }, []);
 
   useEffect(() => {
@@ -208,9 +230,28 @@ export function AdminLayout({ children, title = "Dashboard" }) {
             <span>{title}</span><small className="text-[.67rem] font-medium text-[#86a19d]">{organizationName}</small>
           </div>
           <div className="topbar-actions ml-auto flex items-center gap-[22px]">
-            {systemRole !== "OPERATOR" && <NavLink className="topbar-icon relative grid place-items-center text-[#65807d]" to="/notifications" aria-label="Notifications">
-              <Bell size={19}/>{unread > 0 && <i>{unread > 99 ? "99+" : unread}</i>}
-            </NavLink>}
+            {accessRoles.includes(systemRole) && <div className="relative">
+              <button type="button" className="topbar-icon relative grid h-10 w-10 place-items-center text-[#65807d]" onClick={() => { setNotificationOpen(value => !value); if (!notificationOpen) loadHeaderNotifications(); }} aria-label="Admin notifications" aria-expanded={notificationOpen}>
+                <Bell size={19}/>{unread > 0 && <i>{unread > 99 ? "99+" : unread}</i>}
+              </button>
+              {notificationOpen && <div className="absolute right-0 top-12 z-50 w-[min(92vw,420px)] overflow-hidden rounded-xl border border-[#dce9e5] bg-white text-left shadow-xl">
+                <div className="flex items-center justify-between border-b border-[#edf3f1] px-4 py-3"><strong className="text-sm text-[#214f4b]">Notifications ({unread} unread)</strong><NavLink to="/notifications" onClick={() => setNotificationOpen(false)} className="text-xs font-bold text-teal-700">View all</NavLink></div>
+                <div className="max-h-[min(65vh,520px)] overflow-y-auto">
+                  {headerNotifications.length ? headerNotifications.map(item => {
+                    const isRequest = item.alertId?.conditionKey?.startsWith("TINKERCAD_DISPLAY_REQUEST:");
+                    const actionable = isRequest && ["ACTIVE", "ACKNOWLEDGED", "SNOOZED"].includes(item.alertId.status);
+                    return <article key={item._id} className="border-b border-[#edf3f1] px-4 py-3">
+                      <div className="flex items-start justify-between gap-2"><strong className="text-xs text-[#214f4b]">{item.title}</strong><span className="shrink-0 text-[10px] text-[#91a6a1]">{new Date(item.createdAt).toLocaleString()}</span></div>
+                      <p className="mt-1 text-xs leading-5 text-[#617b75]">{item.message}</p>
+                      {actionable && <div className="mt-2 flex gap-2">
+                        <button type="button" disabled={notificationBusy === item.alertId._id} onClick={() => decideHeaderRequest(item, "APPROVED")} className="rounded-md bg-teal-700 px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-50">{notificationBusy === item.alertId._id ? "Saving…" : "Approve"}</button>
+                        <button type="button" disabled={notificationBusy === item.alertId._id} onClick={() => decideHeaderRequest(item, "DISMISSED")} className="rounded-md border border-slate-300 px-3 py-1.5 text-[11px] font-bold text-slate-700 disabled:opacity-50">Dismiss</button>
+                      </div>}
+                    </article>;
+                  }) : <p className="px-4 py-8 text-center text-xs text-slate-500">No notifications yet.</p>}
+                </div>
+              </div>}
+            </div>}
             {systemRole === "SUPER_ADMIN" && <NavLink className="topbar-icon relative grid place-items-center text-[#65807d]" to="/change-password" aria-label="Change password"><Settings size={18}/></NavLink>}
             <div className="profile-menu flex items-center gap-[9px]">
               <span className="profile-avatar grid h-[34px] w-[34px] place-items-center rounded-full bg-[#b6ecda] font-extrabold text-[#08604f]">{(user?.firstname || user?.email || "H").charAt(0).toUpperCase()}</span>
