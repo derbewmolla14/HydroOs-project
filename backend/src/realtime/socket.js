@@ -1,5 +1,5 @@
 import { Server } from 'socket.io';
-import { env } from '../config/env.js';
+import { env, normalizeOrigin } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { authenticateDeviceCredentials } from '../services/deviceService.js';
 import { Device } from '../models/Device.js';
@@ -13,15 +13,15 @@ function cookieValue(cookieHeader, name) {
 }
 
 export function createSocketServer(httpServer) {
-    const allowedOrigins = new Set(env.clientOrigins);
+    const allowedOrigins = new Set(env.clientOrigins.map(normalizeOrigin).filter(Boolean));
     const io = new Server(httpServer, {
         path: '/socket.io/',
         cors: {
             origin(origin, callback) {
                 if (!origin) return callback(null, true);
-                let normalized;
-                try { normalized = new URL(origin).origin; } catch { normalized = ''; }
+                const normalized = normalizeOrigin(origin);
                 if (normalized && allowedOrigins.has(normalized)) return callback(null, true);
+                logger.warn('Socket.IO CORS origin rejected', { origin });
                 const error = new Error('CORS origin is not allowed.');
                 error.data = { code: 'CORS_ORIGIN_DENIED' };
                 return callback(error);
