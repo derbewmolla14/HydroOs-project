@@ -47,7 +47,10 @@ router.post('/request-display-all', async (req, res, next) => {
         const config = await Organization.findById(organizationId).select('name region zone woreda city settings.tinkercadDemo').lean();
         if (!config) return res.status(404).json({ success: false, message: 'Organization not found.' });
         const state = config.settings?.tinkercadDemo || {};
-        if (!state.viewerEnabled || !state.active || (state.activeUntil && new Date(state.activeUntil) <= new Date()) || !(req.user.permissions || []).includes('tinkercad:demo:view')) return res.status(403).json({ success: false, message: 'The Admin must enable the live session and viewer permission before you can request full information.' });
+        // Any authenticated member may ask their own organization's admins for access,
+        // including while the feed is OFF or before the viewer permission is granted.
+        // Approval does not grant view permission; the existing Admin-controlled
+        // viewerEnabled + per-user permission checks remain authoritative.
         const conditionKey = 'TINKERCAD_DISPLAY_REQUEST:' + req.user.id;
         const existing = await Alert.findOne({ organizationId, requesterUserId: req.user._id, conditionKey, status: { $in: activeRequestStatuses } }).lean();
         if (existing) return res.status(200).json({ success: true, pending: true, message: 'Your request is already pending with the Admin.', requestId: existing._id, createdAt: existing.createdAt });
