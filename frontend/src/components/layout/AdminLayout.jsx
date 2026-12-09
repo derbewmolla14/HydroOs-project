@@ -244,7 +244,7 @@ export function AdminLayout({ children, title = "Dashboard" }) {
                       <div className="flex items-start justify-between gap-2"><strong className="text-xs text-[#214f4b]">{item.title}</strong><span className="shrink-0 text-[10px] text-[#91a6a1]">{new Date(item.createdAt).toLocaleString()}</span></div>
                       <p className="mt-1 text-xs leading-5 text-[#617b75]">{item.message}</p>
                       {actionable && <div className="mt-2 flex gap-2">
-                        <button type="button" disabled={notificationBusy === item.alertId._id} onClick={() => decideHeaderRequest(item, "APPROVED")} className="rounded-md bg-teal-700 px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-50">{notificationBusy === item.alertId._id ? "Saving…" : "Approve"}</button>
+                        <button type="button" disabled={notificationBusy === item.alertId._id} onClick={() => decideHeaderRequest(item, "APPROVED")} className="rounded-md bg-teal-700 px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-50">{notificationBusy === item.alertId._id ? "Saving…" : "Display for Training"}</button>
                         <button type="button" disabled={notificationBusy === item.alertId._id} onClick={() => decideHeaderRequest(item, "DISMISSED")} className="rounded-md border border-slate-300 px-3 py-1.5 text-[11px] font-bold text-slate-700 disabled:opacity-50">Dismiss</button>
                       </div>}
                     </article>;
