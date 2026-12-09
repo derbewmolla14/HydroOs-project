@@ -28,10 +28,12 @@ router.get('/status', async (req, res, next) => {
         const organization = await Organization.findById(organizationId).select('settings.tinkercadDemo').lean();
         const config = organization?.settings?.tinkercadDemo || {};
         const isAdmin = adminRoles.includes(req.user.role);
-        const hasViewerPermission = (req.user.permissions || []).includes('tinkercad:demo:view');
-        const canView = isAdmin || (config.viewerEnabled === true && hasViewerPermission);
         const request = isAdmin ? null : await Alert.findOne({ organizationId, requesterUserId: req.user._id, conditionKey: 'TINKERCAD_DISPLAY_REQUEST:' + req.user.id }).sort({ createdAt: -1 }).lean();
         const approved = isAdmin || request?.status === 'APPROVED';
+        const hasViewerPermission = (req.user.permissions || []).includes('tinkercad:demo:view');
+        // An explicit Admin approval grants this account read-only display access
+        // even when the organization's general viewer toggle is disabled.
+        const canView = isAdmin || approved || (config.viewerEnabled === true && hasViewerPermission);
         const active = config.active === true && (!config.activeUntil || new Date(config.activeUntil) > new Date()) && canView;
         const readings = active ? (config.readings || []) : [];
         res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
@@ -147,12 +149,22 @@ router.post('/readings', requireRoles(...adminRoles), async (req, res, next) => 
         await organization.save();
         const payload = { reading: readings[readings.length - 1], active: true, activeUntil: new Date(Date.now() + 15000), updatedBy: config.updatedBy || req.user.id };
         const io = req.app.get('io');
-        if (io && config.viewerEnabled) {
-            const viewers = await User.find({ organizationId: organization._id, status: 'active', permissions: 'tinkercad:demo:view' }).select('_id').lean();
-            for (const viewer of viewers) {
-                const request = await Alert.findOne({ organizationId: organization._id, requesterUserId: viewer._id, conditionKey: 'TINKERCAD_DISPLAY_REQUEST:' + viewer._id.toString(), status: 'APPROVED' }).select('_id').lean();
-                const viewerPayload = request ? { ...payload, readings } : { ...payload, readings: readings.slice(-3) };
-                io.to('user:' + viewer._id.toString()).emit('tinkercad-demo:reading', viewerPayload);
+        if (io) {
+            const [permittedViewers, approvedRequests] = await Promise.all([
+                config.viewerEnabled
+                    ? User.find({ organizationId: organization._id, status: 'active', permissions: 'tinkercad:demo:view' }).select('_id').lean()
+                    : Promise.resolve([]),
+                Alert.find({ organizationId: organization._id, category: 'DEVICE', conditionKey: { $regex: '^TINKERCAD_DISPLAY_REQUEST:' }, status: 'APPROVED' }).select('requesterUserId').lean()
+            ]);
+            const viewerIds = new Set([
+                ...permittedViewers.map((viewer) => viewer._id.toString()),
+                ...approvedRequests.map((request) => request.requesterUserId?.toString()).filter(Boolean)
+            ]);
+            for (const viewerId of viewerIds) {
+                const viewerPayload = approvedRequests.some((request) => request.requesterUserId?.toString() === viewerId)
+                    ? { ...payload, readings }
+                    : { ...payload, readings: readings.slice(-3) };
+                io.to('user:' + viewerId).emit('tinkercad-demo:reading', viewerPayload);
             }
         }
         res.json({ success: true, ...payload });
