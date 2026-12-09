@@ -74,6 +74,7 @@ export function TinkercadDemoControl({ section = "HydroOS" }) {
           setPopup(null);
           setSessionOpen(false);
           setDemoOn(false);
+          api.patch("/tinkercad-demo/settings", { active: false }).catch(() => {});
           setNotice("Tinkercad window closed. Demo simulation stopped.");
         }
       } catch {}
@@ -83,13 +84,13 @@ export function TinkercadDemoControl({ section = "HydroOS" }) {
 
   useEffect(() => {
     let alive = true;
-    const load = () => api.get("/tinkercad-demo/status", { headers: { "Cache-Control": "no-cache" } }).then(({data}) => { if (alive) { setShared(data); setApproved(data.approved === true); setRequestStatus(data.requestStatus || null); setRequestPending(["ACTIVE", "ACKNOWLEDGED", "SNOOZED"].includes(data.requestStatus)); } }).catch(() => { if (alive) setShared({permitted:false,active:false,readings:[]}); });
+    const load = () => api.get("/tinkercad-demo/status", { headers: { "Cache-Control": "no-cache" } }).then(({data}) => { if (alive) { setShared(data); setApproved(data.approved === true); setRequestStatus(data.requestStatus || null); setRequestPending(["ACTIVE", "ACKNOWLEDGED", "SNOOZED"].includes(data.requestStatus)); if (canControl) setDemoOn(data.active === true); } }).catch(() => { if (alive) setShared({permitted:false,active:false,readings:[]}); });
     load();
     const timer = window.setInterval(load, 3000);
     const socket = getDashboardSocket();
     const status = data => setShared(current => ({...current,...data}));
     const decision = data => { setApproved(data.approved === true); setRequestStatus(data.status); setRequestPending(false); setRequestMessage(data.status === "APPROVED" ? "Approved — full display unlocked." : "Request dismissed — full display remains locked."); load(); };
-    const reading = data => setShared(current => ({...current,active:true,readings:data.readings || [...(current.readings || []),data.reading].slice(-30)}));
+    const reading = data => setShared(current => current.active ? ({...current,readings:data.readings || [...(current.readings || []),data.reading].slice(-30)}) : current);
     socket.on("tinkercad-demo:status", status);
     socket.on("tinkercad-demo:request-decision", decision);
     socket.on("tinkercad-demo:reading", reading);
@@ -168,7 +169,7 @@ export function TinkercadDemoControl({ section = "HydroOS" }) {
         </div>}
         <p className="mt-2 text-xs text-slate-500">Samples: {rows.length} · Latest: {current?.at ? new Date(current.at).toLocaleString() : "Waiting for data"}</p>{rows.length < 3 && <p className="mt-2 text-xs text-amber-700">Limited information: more shared readings are needed to complete the charts.</p>}
       </div>}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3"><span className="text-xs text-slate-600">{requestMessage || (requestStatus ? "Request status: " + requestStatus : "Need additional telemetry details?")}</span>{!approved && <button type="button" onClick={askForAllInformation} disabled={requestPending} className="rounded-lg border border-teal-700 px-3 py-2 text-xs font-bold text-teal-800 disabled:opacity-50">{requestPending ? "Request sent · Pending" : "Ask to Display All Information"}</button>}</div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3"><span className="text-xs text-slate-600">{requestMessage || (requestStatus ? "Request status: " + requestStatus : "Need additional telemetry details?")}</span>{active && permitted && !approved && <button type="button" onClick={askForAllInformation} disabled={requestPending} className="rounded-lg border border-teal-700 px-3 py-2 text-xs font-bold text-teal-800 disabled:opacity-50">{requestPending ? "Request sent · Pending" : "Ask to Display All Information"}</button>}</div>
     </section>;
   }
   return (
