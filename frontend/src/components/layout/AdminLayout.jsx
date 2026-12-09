@@ -223,7 +223,7 @@ export function AdminLayout({ children, title = "Dashboard" }) {
           </div>
         </header>
         <main className="admin-main min-h-[calc(100vh-76px)] min-w-0 px-[clamp(14px,4vw,54px)] py-[clamp(20px,4vw,45px)]">
-          {["/irrigation", "/irrigation/soil-moisture", "/irrigation/valves", "/tanks", "/water-quality"].some((path) => activePath === path || activePath.startsWith(path + "/")) && <TinkercadDemoControl section={activePath.startsWith("/irrigation") ? "Irrigation Control" : activePath.startsWith("/water-quality") ? "Water Quality" : "Water Tank"} />}
+          {["/home", "/dashboard", "/irrigation", "/irrigation/soil-moisture", "/irrigation/valves", "/tanks", "/water-quality"].some((path) => activePath === path || activePath.startsWith(path + "/")) && <TinkercadDemoControl section={activePath.startsWith("/irrigation") ? "Irrigation Control" : activePath.startsWith("/water-quality") ? "Water Quality" : "Water Tank"} />}
           {children}
         </main>
       </div>
