@@ -22,8 +22,9 @@ function organizationFilter(req) {
 
 router.get('/status', async (req, res, next) => {
     try {
-        if (!req.user.organizationId && req.user.role !== 'SUPER_ADMIN') return res.status(403).json({ success: false, message: 'Organization access required.' });
-        const organization = await Organization.findById(req.user.organizationId).select('settings.tinkercadDemo').lean();
+        const organizationId = req.user.organizationId || req.query.organizationId;
+        if (!organizationId) return res.status(403).json({ success: false, message: 'Organization access required.' });
+        const organization = await Organization.findById(organizationId).select('settings.tinkercadDemo').lean();
         const config = organization?.settings?.tinkercadDemo || {};
         const isAdmin = adminRoles.includes(req.user.role);
         const hasViewerPermission = (req.user.permissions || []).includes('tinkercad:demo:view');
