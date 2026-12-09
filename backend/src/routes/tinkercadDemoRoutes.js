@@ -32,10 +32,10 @@ router.get('/status', async (req, res, next) => {
         const canView = isAdmin || (config.viewerEnabled === true && hasViewerPermission);
         const request = isAdmin ? null : await Alert.findOne({ organizationId, requesterUserId: req.user._id, conditionKey: 'TINKERCAD_DISPLAY_REQUEST:' + req.user.id }).sort({ createdAt: -1 }).lean();
         const approved = isAdmin || request?.status === 'APPROVED';
-        const active = config.active === true && canView;
+        const active = config.active === true && (!config.activeUntil || new Date(config.activeUntil) > new Date()) && canView;
         const readings = active ? (config.readings || []) : [];
         res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
-        res.json({ success: true, permitted: canView, viewerEnabled: config.viewerEnabled === true, active, approved, requestStatus: request?.status || null, requestId: request?._id || null, decisionNote: request?.decisionNote || '', url: isAdmin || approved ? config.url || '' : '', updatedBy: config.updatedBy || null, updatedAt: config.updatedAt || null, readings: approved ? readings : readings.slice(-3) });
+        res.json({ success: true, permitted: canView, viewerEnabled: config.viewerEnabled === true, active, approved, activeUntil: config.activeUntil || null, requestStatus: request?.status || null, requestId: request?._id || null, decisionNote: request?.decisionNote || '', url: isAdmin || approved ? config.url || '' : '', updatedBy: config.updatedBy || null, updatedAt: config.updatedAt || null, readings: approved ? readings : readings.slice(-3) });
     } catch (error) { next(error); }
 });
 
@@ -107,6 +107,7 @@ router.patch('/settings', requireRoles(...adminRoles), async (req, res, next) =>
             ...current,
             viewerEnabled: req.body.viewerEnabled === undefined ? current.viewerEnabled === true : req.body.viewerEnabled === true,
             active: req.body.active === undefined ? current.active === true : req.body.active === true,
+            activeUntil: req.body.active === undefined ? current.activeUntil || null : (req.body.active === true ? new Date(Date.now() + 15000) : null),
             url: typeof req.body.url === 'string' ? req.body.url.trim() : current.url || '',
             updatedBy: req.user.id,
             updatedAt: new Date()
@@ -115,9 +116,9 @@ router.patch('/settings', requireRoles(...adminRoles), async (req, res, next) =>
         organization.set('settings.tinkercadDemo', nextConfig);
         await organization.save();
         const io = req.app.get('io');
-        if (io && organization._id) io.to(room(organization._id.toString())).emit('tinkercad-demo:status', { permitted: nextConfig.viewerEnabled, viewerEnabled: nextConfig.viewerEnabled, active: nextConfig.active, url: nextConfig.url, updatedBy: nextConfig.updatedBy, updatedAt: nextConfig.updatedAt });
+        if (io && organization._id) io.to(room(organization._id.toString())).emit('tinkercad-demo:status', { permitted: nextConfig.viewerEnabled, viewerEnabled: nextConfig.viewerEnabled, active: nextConfig.active, activeUntil: nextConfig.activeUntil, url: nextConfig.url, updatedBy: nextConfig.updatedBy, updatedAt: nextConfig.updatedAt });
         await recordAudit({ actorUserId: req.user.id, action: 'TINKERCAD_DEMO_SETTINGS_UPDATED', resourceType: 'Organization', resourceId: organization._id, organizationId: organization._id, metadata: { viewerEnabled: nextConfig.viewerEnabled, active: nextConfig.active }, ipAddress: req.ip });
-        res.json({ success: true, config: { viewerEnabled: nextConfig.viewerEnabled, active: nextConfig.active, url: nextConfig.url, updatedBy: nextConfig.updatedBy, updatedAt: nextConfig.updatedAt } });
+        res.json({ success: true, config: { viewerEnabled: nextConfig.viewerEnabled, active: nextConfig.active, activeUntil: nextConfig.activeUntil, url: nextConfig.url, updatedBy: nextConfig.updatedBy, updatedAt: nextConfig.updatedAt } });
     } catch (error) { next(error); }
 });
 
@@ -128,14 +129,15 @@ router.post('/readings', requireRoles(...adminRoles), async (req, res, next) => 
         const organization = await Organization.findOne(filter);
         if (!organization) return res.status(404).json({ success: false, message: 'Organization not found.' });
         const config = organization.settings?.tinkercadDemo || {};
-        if (!config.active) return res.status(409).json({ success: false, message: 'Activate the demo session first.' });
+        if (!config.active || (config.activeUntil && new Date(config.activeUntil) <= new Date())) return res.status(409).json({ success: false, message: 'Activate or renew the demo session first.' });
         const reading = req.body.reading;
         if (!reading || !['soil', 'tank', 'flow', 'ph', 'turbidity', 'chlorine', 'tds'].every((key) => Number.isFinite(Number(reading[key])))) return res.status(400).json({ success: false, message: 'Invalid demo reading.' });
         const readings = [...(config.readings || []), { ...reading, at: new Date() }].slice(-30);
         organization.set('settings.tinkercadDemo.readings', readings);
         organization.set('settings.tinkercadDemo.updatedAt', new Date());
+        organization.set('settings.tinkercadDemo.activeUntil', new Date(Date.now() + 15000));
         await organization.save();
-        const payload = { reading: readings[readings.length - 1], readings, updatedBy: config.updatedBy || req.user.id };
+        const payload = { reading: readings[readings.length - 1], readings, active: true, activeUntil: new Date(Date.now() + 15000), updatedBy: config.updatedBy || req.user.id };
         const io = req.app.get('io');
         if (io && config.viewerEnabled) io.to(room(organization._id.toString())).emit('tinkercad-demo:reading', payload);
         res.json({ success: true, ...payload });
