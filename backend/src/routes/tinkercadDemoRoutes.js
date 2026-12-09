@@ -10,6 +10,7 @@ const router = express.Router();
 router.use(authenticate);
 
 const adminRoles = ['SUPER_ADMIN', 'ORGANIZATION_ADMIN', 'SUB_ADMIN'];
+const activeRequestStatuses = ['ACTIVE', 'ACKNOWLEDGED', 'SNOOZED'];
 const room = (organizationId) => `organization:${organizationId}`;
 
 function organizationFilter(req) {
@@ -29,8 +30,12 @@ router.get('/status', async (req, res, next) => {
         const isAdmin = adminRoles.includes(req.user.role);
         const hasViewerPermission = (req.user.permissions || []).includes('tinkercad:demo:view');
         const canView = isAdmin || (config.viewerEnabled === true && hasViewerPermission);
+        const request = isAdmin ? null : await Alert.findOne({ organizationId, requesterUserId: req.user._id, conditionKey: 'TINKERCAD_DISPLAY_REQUEST:' + req.user.id }).sort({ createdAt: -1 }).lean();
+        const approved = isAdmin || request?.status === 'APPROVED';
         const active = config.active === true && canView;
-        res.json({ success: true, permitted: canView, viewerEnabled: config.viewerEnabled === true, active, url: canView ? config.url || '' : '', updatedBy: config.updatedBy || null, updatedAt: config.updatedAt || null, readings: active ? config.readings || [] : [] });
+        const readings = active ? (config.readings || []) : [];
+        res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+        res.json({ success: true, permitted: canView, viewerEnabled: config.viewerEnabled === true, active, approved, requestStatus: request?.status || null, requestId: request?._id || null, decisionNote: request?.decisionNote || '', url: isAdmin || approved ? config.url || '' : '', updatedBy: config.updatedBy || null, updatedAt: config.updatedAt || null, readings: approved ? readings : readings.slice(-3) });
     } catch (error) { next(error); }
 });
 
@@ -43,14 +48,14 @@ router.post('/request-display-all', async (req, res, next) => {
         if (!config) return res.status(404).json({ success: false, message: 'Organization not found.' });
         const state = config.settings?.tinkercadDemo || {};
         const conditionKey = 'TINKERCAD_DISPLAY_REQUEST:' + req.user.id;
-        const existing = await Alert.findOne({ organizationId, conditionKey, status: { $in: ['ACTIVE', 'ACKNOWLEDGED', 'SNOOZED'] } }).lean();
+        const existing = await Alert.findOne({ organizationId, requesterUserId: req.user._id, conditionKey, status: { $in: activeRequestStatuses } }).lean();
         if (existing) return res.status(200).json({ success: true, pending: true, message: 'Your request is already pending with the Admin.', requestId: existing._id, createdAt: existing.createdAt });
         const recipients = await User.find({ status: 'active', $or: [{ organizationId, role: { $in: ['ORGANIZATION_ADMIN', 'SUB_ADMIN'] } }, { role: 'SUPER_ADMIN' }] }).select('_id').lean();
         if (!recipients.length) return res.status(409).json({ success: false, message: 'No active organization administrator is available.' });
         const scope = [config.region, config.zone, config.woreda, config.city].filter(Boolean).join(' / ') || 'Not specified';
         const requestedAt = new Date();
         const alert = await Alert.create({
-            organizationId, category: 'DEVICE', conditionKey,
+            organizationId, requesterUserId: req.user._id, category: 'DEVICE', conditionKey,
             severity: 'INFO', status: 'ACTIVE', title: 'Tinkercad display access request',
             description: requesterName + ' (' + (req.user.username || req.user.email || req.user.id) + ', role: ' + req.user.role + ') requested all Tinkercad demo information. Organization: ' + (config.name || organizationId) + '. Region / Zone / Woreda / City: ' + scope + '. Current shared state: ' + (state.active ? 'ACTIVE' : 'OFF') + '; organization viewer permission: ' + (state.viewerEnabled ? 'ENABLED' : 'DISABLED') + '; available shared readings: ' + (state.readings || []).length + '. Requested at: ' + requestedAt.toISOString() + '.'
         });
@@ -61,6 +66,32 @@ router.post('/request-display-all', async (req, res, next) => {
         const io = req.app.get('io');
         if (io) for (const notification of notifications) io.to('user:' + notification.userId.toString()).emit('notification:new', notification);
         res.status(201).json({ success: true, message: 'Request sent to Admin.', requestId: alert._id, createdAt: alert.createdAt });
+    } catch (error) { next(error); }
+});
+
+router.patch('/requests/:requestId/decision', requireRoles(...adminRoles), async (req, res, next) => {
+    try {
+        const decision = req.body.decision;
+        if (!['APPROVED', 'DISMISSED'].includes(decision)) return res.status(400).json({ success: false, message: 'Decision must be APPROVED or DISMISSED.' });
+        const organizationId = req.user.role === 'SUPER_ADMIN' ? req.body.organizationId : req.user.organizationId;
+        if (!organizationId) return res.status(400).json({ success: false, message: 'Organization is required.' });
+        const alert = await Alert.findOne({ _id: req.params.requestId, organizationId, category: 'DEVICE', conditionKey: { $regex: '^TINKERCAD_DISPLAY_REQUEST:' } });
+        if (!alert) return res.status(404).json({ success: false, message: 'Tinkercad display request not found.' });
+        if (!activeRequestStatuses.includes(alert.status)) return res.status(409).json({ success: false, message: 'This request has already been decided.' });
+        alert.status = decision;
+        alert.decisionBy = req.user._id;
+        alert.decisionAt = new Date();
+        alert.decisionNote = typeof req.body.note === 'string' ? req.body.note.slice(0, 500) : '';
+        alert.history.push({ action: decision, actorUserId: req.user._id, note: alert.decisionNote, at: alert.decisionAt });
+        await alert.save();
+        const io = req.app.get('io');
+        const requesterId = alert.requesterUserId?.toString() || alert.conditionKey.split(':').slice(1).join(':');
+        const payload = { requestId: alert._id, status: decision, approved: decision === 'APPROVED', decisionAt: alert.decisionAt, decisionBy: req.user.id, note: alert.decisionNote };
+        if (io && requesterId) io.to('user:' + requesterId).emit('tinkercad-demo:request-decision', payload);
+        const notification = await Notification.create({ userId: requesterId, organizationId, alertId: alert._id, title: decision === 'APPROVED' ? 'Tinkercad full display approved' : 'Tinkercad display request dismissed', message: decision === 'APPROVED' ? 'Your request was approved. Full shared Tinkercad demo information is now available.' : 'Your request was dismissed. Full shared Tinkercad information remains locked.', severity: 'INFO' });
+        if (io && requesterId) io.to('user:' + requesterId).emit('notification:new', notification);
+        await recordAudit({ actorUserId: req.user.id, action: 'TINKERCAD_DISPLAY_REQUEST_' + decision, resourceType: 'Alert', resourceId: alert._id, organizationId, metadata: { requesterUserId: requesterId } });
+        res.json({ success: true, request: alert, ...payload });
     } catch (error) { next(error); }
 });
 
@@ -84,7 +115,7 @@ router.patch('/settings', requireRoles(...adminRoles), async (req, res, next) =>
         organization.set('settings.tinkercadDemo', nextConfig);
         await organization.save();
         const io = req.app.get('io');
-        if (io && organization._id) io.to(room(organization._id.toString())).emit('tinkercad-demo:status', { permitted: nextConfig.viewerEnabled, active: nextConfig.active, url: nextConfig.url, updatedBy: nextConfig.updatedBy, updatedAt: nextConfig.updatedAt });
+        if (io && organization._id) io.to(room(organization._id.toString())).emit('tinkercad-demo:status', { permitted: nextConfig.viewerEnabled, viewerEnabled: nextConfig.viewerEnabled, active: nextConfig.active, url: nextConfig.url, updatedBy: nextConfig.updatedBy, updatedAt: nextConfig.updatedAt });
         await recordAudit({ actorUserId: req.user.id, action: 'TINKERCAD_DEMO_SETTINGS_UPDATED', resourceType: 'Organization', resourceId: organization._id, organizationId: organization._id, metadata: { viewerEnabled: nextConfig.viewerEnabled, active: nextConfig.active }, ipAddress: req.ip });
         res.json({ success: true, config: { viewerEnabled: nextConfig.viewerEnabled, active: nextConfig.active, url: nextConfig.url, updatedBy: nextConfig.updatedBy, updatedAt: nextConfig.updatedAt } });
     } catch (error) { next(error); }
