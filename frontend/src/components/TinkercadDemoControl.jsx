@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
+import { api } from "../api";
+import { useAuth } from "../auth/AuthContext";
+import { getDashboardSocket } from "../realtime/socket";
 
 const DEFAULT_CIRCUIT = "https://www.tinkercad.com/things/aDqApcWwKM6-mighty-lahdi-crift?sharecode=7iyjgjQDSxm0Cu7BTiHojlbF5giV6TS23F4EwBkmWnA";
 const STORAGE_KEY = "hydroos:tinkercad-demo:v1";
@@ -28,11 +31,17 @@ function MiniLine({ values, color = "#0d9488" }) {
 }
 
 export function TinkercadDemoControl({ section = "HydroOS" }) {
+  const { user } = useAuth();
+  const role = user?.systemRole || user?.role;
+  const canControl = ["SUPER_ADMIN", "ORGANIZATION_ADMIN", "SUB_ADMIN"].includes(role);
   const [url, setUrl] = useState(() => readSaved().url || DEFAULT_CIRCUIT);
   const [sessionOpen, setSessionOpen] = useState(() => Boolean(readSaved().sessionOpen));
   const [demoOn, setDemoOn] = useState(() => Boolean(readSaved().demoOn));
   const [history, setHistory] = useState(() => { const saved = readSaved(); return Array.isArray(saved.history) ? saved.history : []; });
   const [notice, setNotice] = useState("");
+  const [shared, setShared] = useState({ permitted: false, active: false, readings: [] });
+  const [requestPending, setRequestPending] = useState(false);
+  const [requestMessage, setRequestMessage] = useState("");
   const [popup, setPopup] = useState(() => {
     try { return window.__hydroosTinkercadPopup || null; } catch { return null; }
   });
@@ -42,12 +51,16 @@ export function TinkercadDemoControl({ section = "HydroOS" }) {
   }, [url, sessionOpen, demoOn, history]);
 
   useEffect(() => {
-    if (!demoOn) return undefined;
+    if (!canControl || !demoOn) return undefined;
     const timer = window.setInterval(() => {
-      setHistory(current => [...current, makeReading(current[current.length - 1])].slice(-30));
+      setHistory(current => {
+        const reading = makeReading(current[current.length - 1]);
+        api.post("/tinkercad-demo/readings", { reading }).catch(() => setNotice("Local demo is running; shared feed update failed."));
+        return [...current, reading].slice(-30);
+      });
     }, 2000);
     return () => window.clearInterval(timer);
-  }, [demoOn]);
+  }, [demoOn, canControl]);
 
   useEffect(() => {
     const activePopup = popup || window.__hydroosTinkercadPopup || null;
@@ -66,6 +79,26 @@ export function TinkercadDemoControl({ section = "HydroOS" }) {
     return () => window.clearInterval(timer);
   }, [popup, sessionOpen]);
 
+  useEffect(() => {
+    if (canControl) return undefined;
+    let alive = true;
+    const load = () => api.get("/tinkercad-demo/status").then(({data}) => { if (alive) setShared(data); }).catch(() => { if (alive) setShared({permitted:false,active:false,readings:[]}); });
+    load();
+    const timer = window.setInterval(load, 3000);
+    const socket = getDashboardSocket();
+    const status = data => setShared(current => ({...current,...data}));
+    const reading = data => setShared(current => ({...current,active:true,readings:data.readings || [...(current.readings || []),data.reading].slice(-30)}));
+    socket.on("tinkercad-demo:status", status);
+    socket.on("tinkercad-demo:reading", reading);
+    return () => { alive=false; window.clearInterval(timer); socket.off("tinkercad-demo:status",status); socket.off("tinkercad-demo:reading",reading); };
+  }, [canControl]);
+  async function askForAllInformation() {
+    if (requestPending) return;
+    setRequestPending(true);
+    setRequestMessage("Sending request...");
+    try { const {data} = await api.post("/tinkercad-demo/request-display-all"); setRequestMessage(data.message || "Request sent to Admin."); }
+    catch (error) { setRequestPending(false); setRequestMessage(error.response?.data?.message || "Request could not be sent."); }
+  }
   const latest = history[history.length - 1];
   const values = useMemo(() => ({
     soil: history.map(x => x.soil), tank: history.map(x => x.tank),
@@ -111,6 +144,23 @@ export function TinkercadDemoControl({ section = "HydroOS" }) {
     ["Valve status", latest?.valve || "—", values.soil, "#0d9488"],
   ];
 
+  if (!canControl) {
+    const permitted = shared.permitted === true;
+    const active = shared.active === true;
+    const rows = shared.readings || [];
+    const current = rows[rows.length - 1];
+    const metrics = [["Soil moisture",current?.soil,"%"],["Tank level",current?.tank,"%"],["Flow",current?.flow," L/min"],["pH",current?.ph,""],["Turbidity",current?.turbidity," NTU"],["Chlorine",current?.chlorine," mg/L"],["TDS",current?.tds," ppm"],["Valve",current?.valve,""]];
+    return <section className="mb-6 overflow-hidden rounded-2xl border border-teal-200 bg-white shadow-sm" aria-label="Read-only Tinkercad live display">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0d3b36] px-4 py-3 text-white"><div><strong className="text-sm">Tinkercad Live Display · Read only</strong><p className="text-xs text-teal-100">Shared by your organization administrator</p></div><span className="rounded-full bg-white/15 px-3 py-1 text-xs font-bold">{active ? "LIVE · HydroOS Demo Simulation" : "OFF · Standby"}</span></div>
+      {!permitted ? <p className="p-5 text-sm text-slate-600">Your Admin has not enabled Tinkercad live display access for your account.</p> : !active ? <p className="p-5 text-sm text-slate-600">Viewer access is permitted, but the Admin has not started the shared demo session.</p> : <div className="p-4">
+        <div className="mb-3 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-emerald-100 px-3 py-1 text-emerald-800">Admin session active</span><span className="rounded-full bg-sky-100 px-3 py-1 text-sky-800">Read-only</span><span className="rounded-full bg-amber-100 px-3 py-1 text-amber-900">Demo values · not verified hardware</span></div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{metrics.map(([label,value,unit]) => <div key={label} className="rounded-lg border border-slate-200 p-3"><small className="text-xs text-slate-500">{label}</small><strong className="block text-lg text-slate-900">{value == null ? "—" : (typeof value === "number" ? Number(value).toFixed(1) + unit : value)}</strong></div>)}</div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2"><div className="rounded-lg border p-3"><strong className="text-xs">Tank level trend</strong><MiniLine values={rows.map(item => Number(item.tank || 0))}/></div><div className="rounded-lg border p-3"><strong className="text-xs">Recent tank levels · bar</strong><div className="mt-2 flex h-16 items-end gap-1">{rows.slice(-12).map((item,index) => <div key={index} className="flex-1 rounded-t bg-teal-600" style={{height:Math.max(3,Number(item.tank || 0)*.6)+"px"}} />)}</div></div></div>
+        <p className="mt-2 text-xs text-slate-500">Samples: {rows.length} · Latest: {current?.at ? new Date(current.at).toLocaleString() : "Waiting for data"}</p>{rows.length < 3 && <p className="mt-2 text-xs text-amber-700">Limited information: more shared readings are needed to complete the charts.</p>}
+      </div>}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3"><span className="text-xs text-slate-600">{requestMessage || "Need additional telemetry details?"}</span><button type="button" onClick={askForAllInformation} disabled={requestPending} className="rounded-lg border border-teal-700 px-3 py-2 text-xs font-bold text-teal-800 disabled:opacity-50">{requestPending ? "Request sent · Pending" : "Ask to Display All Information"}</button></div>
+    </section>;
+  }
   return (
     <section className="mb-6 overflow-hidden rounded-2xl border border-teal-200 bg-white shadow-sm" aria-label="Tinkercad simulation control">
       <div className="flex flex-wrap items-center justify-between gap-3 bg-[#0d3b36] px-4 py-3 text-white sm:px-5">
