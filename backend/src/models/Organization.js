@@ -17,6 +17,7 @@ const organizationSchema = new mongoose.Schema({
         tinkercadDemo: {
             viewerEnabled: { type: Boolean, default: false },
             active: { type: Boolean, default: false },
+            activeUntil: { type: Date, default: null },
             url: { type: String, default: '' },
             updatedBy: { type: String, default: null },
             updatedAt: { type: Date, default: null },
