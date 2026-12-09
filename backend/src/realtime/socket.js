@@ -13,10 +13,19 @@ function cookieValue(cookieHeader, name) {
 }
 
 export function createSocketServer(httpServer) {
+    const allowedOrigins = new Set(env.clientOrigins);
     const io = new Server(httpServer, {
         path: '/socket.io/',
         cors: {
-            origin: env.clientOrigins,
+            origin(origin, callback) {
+                if (!origin) return callback(null, true);
+                let normalized;
+                try { normalized = new URL(origin).origin; } catch { normalized = ''; }
+                if (normalized && allowedOrigins.has(normalized)) return callback(null, true);
+                const error = new Error('CORS origin is not allowed.');
+                error.data = { code: 'CORS_ORIGIN_DENIED' };
+                return callback(error);
+            },
             methods: ['GET', 'POST'],
             credentials: true
         },
