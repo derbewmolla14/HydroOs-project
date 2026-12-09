@@ -45,6 +45,7 @@ export function createSocketServer(httpServer) {
                 const user = await User.findById(claims.sub).select('organizationId role status').lean();
                 if (user?.status === 'active') {
                     socket.data.userId = user._id.toString();
+                    socket.join(`user:${socket.data.userId}`);
                     socket.data.organizationId = user.organizationId?.toString();
                     if (user.role === 'SUPER_ADMIN') socket.join('organization:platform');
                     else if (socket.data.organizationId) socket.join(`organization:${socket.data.organizationId}`);
