@@ -92,7 +92,7 @@ router.post('/readings', requireRoles(...adminRoles), async (req, res, next) => 
         const organization = await Organization.findOne(filter);
         if (!organization) return res.status(404).json({ success: false, message: 'Organization not found.' });
         const config = organization.settings?.tinkercadDemo || {};
-        if (!config.viewerEnabled || !config.active) return res.status(409).json({ success: false, message: 'Enable viewer access and activate the demo session first.' });
+        if (!config.active) return res.status(409).json({ success: false, message: 'Activate the demo session first.' });
         const reading = req.body.reading;
         if (!reading || !['soil', 'tank', 'flow', 'ph', 'turbidity', 'chlorine', 'tds'].every((key) => Number.isFinite(Number(reading[key])))) return res.status(400).json({ success: false, message: 'Invalid demo reading.' });
         const readings = [...(config.readings || []), { ...reading, at: new Date() }].slice(-30);
@@ -101,7 +101,7 @@ router.post('/readings', requireRoles(...adminRoles), async (req, res, next) => 
         await organization.save();
         const payload = { reading: readings[readings.length - 1], readings, updatedBy: config.updatedBy || req.user.id };
         const io = req.app.get('io');
-        if (io) io.to(room(organization._id.toString())).emit('tinkercad-demo:reading', payload);
+        if (io && config.viewerEnabled) io.to(room(organization._id.toString())).emit('tinkercad-demo:reading', payload);
         res.json({ success: true, ...payload });
     } catch (error) { next(error); }
 });
