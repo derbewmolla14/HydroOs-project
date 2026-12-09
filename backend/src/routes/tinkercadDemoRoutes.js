@@ -89,7 +89,11 @@ router.patch('/requests/:requestId/decision', requireRoles(...adminRoles), async
         const requesterId = alert.requesterUserId?.toString() || alert.conditionKey.split(':').slice(1).join(':');
         const payload = { requestId: alert._id, status: decision, approved: decision === 'APPROVED', decisionAt: alert.decisionAt, decisionBy: req.user.id, note: alert.decisionNote };
         if (io && requesterId) io.to('user:' + requesterId).emit('tinkercad-demo:request-decision', payload);
-        const notification = await Notification.create({ userId: requesterId, organizationId, alertId: alert._id, title: decision === 'APPROVED' ? 'Tinkercad full display approved' : 'Tinkercad display request dismissed', message: decision === 'APPROVED' ? 'Your request was approved. Full shared Tinkercad demo information is now available.' : 'Your request was dismissed. Full shared Tinkercad information remains locked.', severity: 'INFO' });
+        const notification = await Notification.findOneAndUpdate(
+            { userId: requesterId, alertId: alert._id },
+            { $set: { title: decision === 'APPROVED' ? 'Tinkercad full display approved' : 'Tinkercad display request dismissed', message: decision === 'APPROVED' ? 'Your request was approved. Full shared Tinkercad demo information is now available.' : 'Your request was dismissed. Full shared Tinkercad information remains locked.', severity: 'INFO', readAt: null } },
+            { new: true, upsert: true, setDefaultsOnInsert: true }
+        ).lean();
         if (io && requesterId) io.to('user:' + requesterId).emit('notification:new', notification);
         await recordAudit({ actorUserId: req.user.id, action: 'TINKERCAD_DISPLAY_REQUEST_' + decision, resourceType: 'Alert', resourceId: alert._id, organizationId, metadata: { requesterUserId: requesterId } });
         res.json({ success: true, request: alert, ...payload });
