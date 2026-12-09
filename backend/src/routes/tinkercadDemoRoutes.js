@@ -47,6 +47,7 @@ router.post('/request-display-all', async (req, res, next) => {
         const config = await Organization.findById(organizationId).select('name region zone woreda city settings.tinkercadDemo').lean();
         if (!config) return res.status(404).json({ success: false, message: 'Organization not found.' });
         const state = config.settings?.tinkercadDemo || {};
+        if (!state.viewerEnabled || !state.active || (state.activeUntil && new Date(state.activeUntil) <= new Date()) || !(req.user.permissions || []).includes('tinkercad:demo:view')) return res.status(403).json({ success: false, message: 'The Admin must enable the live session and viewer permission before you can request full information.' });
         const conditionKey = 'TINKERCAD_DISPLAY_REQUEST:' + req.user.id;
         const existing = await Alert.findOne({ organizationId, requesterUserId: req.user._id, conditionKey, status: { $in: activeRequestStatuses } }).lean();
         if (existing) return res.status(200).json({ success: true, pending: true, message: 'Your request is already pending with the Admin.', requestId: existing._id, createdAt: existing.createdAt });
@@ -120,7 +121,7 @@ router.patch('/settings', requireRoles(...adminRoles), async (req, res, next) =>
         organization.set('settings.tinkercadDemo', nextConfig);
         await organization.save();
         const io = req.app.get('io');
-        if (io && organization._id) io.to(room(organization._id.toString())).emit('tinkercad-demo:status', { permitted: nextConfig.viewerEnabled, viewerEnabled: nextConfig.viewerEnabled, active: nextConfig.active, activeUntil: nextConfig.activeUntil, url: nextConfig.url, updatedBy: nextConfig.updatedBy, updatedAt: nextConfig.updatedAt });
+        if (io && organization._id) io.to(room(organization._id.toString())).emit('tinkercad-demo:status', { active: nextConfig.active, activeUntil: nextConfig.activeUntil, updatedAt: nextConfig.updatedAt });
         await recordAudit({ actorUserId: req.user.id, action: 'TINKERCAD_DEMO_SETTINGS_UPDATED', resourceType: 'Organization', resourceId: organization._id, organizationId: organization._id, metadata: { viewerEnabled: nextConfig.viewerEnabled, active: nextConfig.active }, ipAddress: req.ip });
         res.json({ success: true, config: { viewerEnabled: nextConfig.viewerEnabled, active: nextConfig.active, activeUntil: nextConfig.activeUntil, url: nextConfig.url, updatedBy: nextConfig.updatedBy, updatedAt: nextConfig.updatedAt } });
     } catch (error) { next(error); }
@@ -141,9 +142,16 @@ router.post('/readings', requireRoles(...adminRoles), async (req, res, next) => 
         organization.set('settings.tinkercadDemo.updatedAt', new Date());
         organization.set('settings.tinkercadDemo.activeUntil', new Date(Date.now() + 15000));
         await organization.save();
-        const payload = { reading: readings[readings.length - 1], readings, active: true, activeUntil: new Date(Date.now() + 15000), updatedBy: config.updatedBy || req.user.id };
+        const payload = { reading: readings[readings.length - 1], active: true, activeUntil: new Date(Date.now() + 15000), updatedBy: config.updatedBy || req.user.id };
         const io = req.app.get('io');
-        if (io && config.viewerEnabled) io.to(room(organization._id.toString())).emit('tinkercad-demo:reading', payload);
+        if (io && config.viewerEnabled) {
+            const viewers = await User.find({ organizationId: organization._id, status: 'active', permissions: 'tinkercad:demo:view' }).select('_id').lean();
+            for (const viewer of viewers) {
+                const request = await Alert.findOne({ organizationId: organization._id, requesterUserId: viewer._id, conditionKey: 'TINKERCAD_DISPLAY_REQUEST:' + viewer._id.toString(), status: 'APPROVED' }).select('_id').lean();
+                const viewerPayload = request ? { ...payload, readings } : { ...payload, readings: readings.slice(-3) };
+                io.to('user:' + viewer._id.toString()).emit('tinkercad-demo:reading', viewerPayload);
+            }
+        }
         res.json({ success: true, ...payload });
     } catch (error) { next(error); }
 });
