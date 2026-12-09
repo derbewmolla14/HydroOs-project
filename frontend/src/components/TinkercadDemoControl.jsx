@@ -41,6 +41,8 @@ export function TinkercadDemoControl({ section = "HydroOS" }) {
   const [notice, setNotice] = useState("");
   const [shared, setShared] = useState({ permitted: false, active: false, readings: [] });
   const [requestPending, setRequestPending] = useState(false);
+  const [approved, setApproved] = useState(false);
+  const [requestStatus, setRequestStatus] = useState(null);
   const [requestMessage, setRequestMessage] = useState("");
   const [popup, setPopup] = useState(() => {
     try { return window.__hydroosTinkercadPopup || null; } catch { return null; }
@@ -81,21 +83,23 @@ export function TinkercadDemoControl({ section = "HydroOS" }) {
 
   useEffect(() => {
     let alive = true;
-    const load = () => api.get("/tinkercad-demo/status").then(({data}) => { if (alive) setShared(data); }).catch(() => { if (alive) setShared({permitted:false,active:false,readings:[]}); });
+    const load = () => api.get("/tinkercad-demo/status", { headers: { "Cache-Control": "no-cache" } }).then(({data}) => { if (alive) { setShared(data); setApproved(data.approved === true); setRequestStatus(data.requestStatus || null); setRequestPending(["ACTIVE", "ACKNOWLEDGED", "SNOOZED"].includes(data.requestStatus)); } }).catch(() => { if (alive) setShared({permitted:false,active:false,readings:[]}); });
     load();
     const timer = window.setInterval(load, 3000);
     const socket = getDashboardSocket();
     const status = data => setShared(current => ({...current,...data}));
+    const decision = data => { setApproved(data.approved === true); setRequestStatus(data.status); setRequestPending(false); setRequestMessage(data.status === "APPROVED" ? "Approved — full display unlocked." : "Request dismissed — full display remains locked."); load(); };
     const reading = data => setShared(current => ({...current,active:true,readings:data.readings || [...(current.readings || []),data.reading].slice(-30)}));
     socket.on("tinkercad-demo:status", status);
+    socket.on("tinkercad-demo:request-decision", decision);
     socket.on("tinkercad-demo:reading", reading);
-    return () => { alive=false; window.clearInterval(timer); socket.off("tinkercad-demo:status",status); socket.off("tinkercad-demo:reading",reading); };
+    return () => { alive=false; window.clearInterval(timer); socket.off("tinkercad-demo:status",status); socket.off("tinkercad-demo:request-decision",decision); socket.off("tinkercad-demo:reading",reading); };
   }, [canControl]);
   async function askForAllInformation() {
     if (requestPending) return;
     setRequestPending(true);
     setRequestMessage("Sending request...");
-    try { const {data} = await api.post("/tinkercad-demo/request-display-all"); setRequestMessage(data.message || "Request sent to Admin."); }
+    try { const {data} = await api.post("/tinkercad-demo/request-display-all"); setRequestMessage(data.message || "Request sent to Admin."); setRequestPending(true); setRequestStatus("ACTIVE"); }
     catch (error) { setRequestPending(false); setRequestMessage(error.response?.data?.message || "Request could not be sent."); }
   }
   const latest = history[history.length - 1];
@@ -154,12 +158,17 @@ export function TinkercadDemoControl({ section = "HydroOS" }) {
     return <section className="mb-6 overflow-hidden rounded-2xl border border-teal-200 bg-white shadow-sm" aria-label="Read-only Tinkercad live display">
       <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0d3b36] px-4 py-3 text-white"><div><strong className="text-sm">Tinkercad Live Display · Read only</strong><p className="text-xs text-teal-100">Shared by your organization administrator</p></div><span className="rounded-full bg-white/15 px-3 py-1 text-xs font-bold">{active ? "LIVE · HydroOS Demo Simulation" : "OFF · Standby"}</span></div>
       {!permitted ? <p className="p-5 text-sm text-slate-600">Your Admin has not enabled Tinkercad live display access for your account.</p> : !active ? <p className="p-5 text-sm text-slate-600">Viewer access is permitted, but the Admin has not started the shared demo session.</p> : <div className="p-4">
-        <div className="mb-3 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-emerald-100 px-3 py-1 text-emerald-800">Admin session active</span><span className="rounded-full bg-sky-100 px-3 py-1 text-sky-800">Read-only</span><span className="rounded-full bg-amber-100 px-3 py-1 text-amber-900">Demo values · not verified hardware</span></div>
+        <div className="mb-3 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-emerald-100 px-3 py-1 text-emerald-800">Admin session active</span><span className="rounded-full bg-sky-100 px-3 py-1 text-sky-800">Read-only</span><span className="rounded-full bg-amber-100 px-3 py-1 text-amber-900">Demo values · not verified hardware</span><span className={approved ? "rounded-full bg-emerald-100 px-3 py-1 font-bold text-emerald-800" : "rounded-full bg-amber-100 px-3 py-1 text-amber-900"}>{approved ? "APPROVED · Full display unlocked" : "BASIC DISPLAY · Full details locked"}</span></div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{metrics.map(([label,value,unit]) => <div key={label} className="rounded-lg border border-slate-200 p-3"><small className="text-xs text-slate-500">{label}</small><strong className="block text-lg text-slate-900">{value == null ? "—" : (typeof value === "number" ? Number(value).toFixed(1) + unit : value)}</strong></div>)}</div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2"><div className="rounded-lg border p-3"><strong className="text-xs">Tank level trend</strong><MiniLine values={rows.map(item => Number(item.tank || 0))}/></div><div className="rounded-lg border p-3"><strong className="text-xs">Recent tank levels · bar</strong><div className="mt-2 flex h-16 items-end gap-1">{rows.slice(-12).map((item,index) => <div key={index} className="flex-1 rounded-t bg-teal-600" style={{height:Math.max(3,Number(item.tank || 0)*.6)+"px"}} />)}</div></div></div>
+        {approved && <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div className="rounded-lg border p-3"><strong className="text-xs">Water quality status</strong><p className="mt-2 text-sm">{current?.ph >= 6.5 && current?.ph <= 8.5 && current?.turbidity <= 5 && current?.chlorine >= .2 && current?.chlorine <= .5 ? "Normal" : "Check required"}</p><p className="text-xs text-slate-500">pH, turbidity, chlorine and TDS are demo values.</p></div>
+          <div className="rounded-lg border p-3"><strong className="text-xs">Tank fill distribution · pie</strong><div className="mt-2 flex items-center gap-3"><div className="grid h-16 w-16 place-items-center rounded-full" style={{background:"conic-gradient(#0d9488 "+Number(current?.tank || 0)+"%, #e2e8f0 0)"}}><div className="grid h-10 w-10 place-items-center rounded-full bg-white text-xs font-bold">{Math.round(current?.tank || 0)}%</div></div><p className="text-xs text-slate-500">Filled {Number(current?.tank || 0).toFixed(1)}% · Empty {(100-Number(current?.tank || 0)).toFixed(1)}%</p></div></div>
+          <div className="rounded-lg border p-3 sm:col-span-2"><strong className="text-xs">How to use the full display</strong><ol className="mt-2 list-decimal space-y-1 pl-5 text-xs text-slate-600"><li>Use the cards to inspect soil moisture, tank level, flow, valve and water-quality readings.</li><li>Trend and bar charts show recent shared samples; the pie chart compares tank fill and empty percentage.</li><li>Values refresh while the Admin session is ON. When Admin disconnects, the feed freezes and status changes to OFF.</li><li>This is read-only demo telemetry. Do not treat it as verified sensor measurements or use it to operate physical valves.</li></ol></div>
+        </div>}
         <p className="mt-2 text-xs text-slate-500">Samples: {rows.length} · Latest: {current?.at ? new Date(current.at).toLocaleString() : "Waiting for data"}</p>{rows.length < 3 && <p className="mt-2 text-xs text-amber-700">Limited information: more shared readings are needed to complete the charts.</p>}
       </div>}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3"><span className="text-xs text-slate-600">{requestMessage || "Need additional telemetry details?"}</span><button type="button" onClick={askForAllInformation} disabled={requestPending} className="rounded-lg border border-teal-700 px-3 py-2 text-xs font-bold text-teal-800 disabled:opacity-50">{requestPending ? "Request sent · Pending" : "Ask to Display All Information"}</button></div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3"><span className="text-xs text-slate-600">{requestMessage || (requestStatus ? "Request status: " + requestStatus : "Need additional telemetry details?")}</span>{!approved && <button type="button" onClick={askForAllInformation} disabled={requestPending} className="rounded-lg border border-teal-700 px-3 py-2 text-xs font-bold text-teal-800 disabled:opacity-50">{requestPending ? "Request sent · Pending" : "Ask to Display All Information"}</button>}</div>
     </section>;
   }
   return (
