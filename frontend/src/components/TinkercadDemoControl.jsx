@@ -186,7 +186,7 @@ export function TinkercadDemoControl({ section = "HydroOS" }) {
         </div>}
         <p className="mt-2 text-xs text-slate-500">Samples: {rows.length} · Latest: {current?.at ? new Date(current.at).toLocaleString() : "Waiting for data"}</p>{rows.length < 3 && <p className="mt-2 text-xs text-amber-700">Limited information: more shared readings are needed to complete the charts.</p>}
       </div>}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3"><span className="text-xs text-slate-600">{requestMessage || (requestStatus ? "Request status: " + requestStatus : "Need additional telemetry details?")}</span>{!approved && <button type="button" onClick={askForAllInformation} disabled={requestPending} className="rounded-lg border border-teal-700 px-3 py-2 text-xs font-bold text-teal-800 disabled:opacity-50">{requestPending ? "Request sent · Pending" : "Ask to Display All Information"}</button>}</div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3"><span className="text-xs text-slate-600">{requestMessage || (["ACTIVE", "ACKNOWLEDGED", "SNOOZED"].includes(requestStatus) ? "Pending Admin Approval" : requestStatus === "APPROVED" ? "Approved — full display unlocked" : requestStatus === "DISMISSED" ? "Dismissed — full display remains locked" : "Need additional telemetry details?")}</span>{!approved && <button type="button" onClick={askForAllInformation} disabled={requestPending} className="rounded-lg border border-teal-700 px-3 py-2 text-xs font-bold text-teal-800 disabled:opacity-50">{requestPending ? "Request sent · Pending" : "Ask to Display All Information"}</button>}</div>
     </section>;
   }
   return (
