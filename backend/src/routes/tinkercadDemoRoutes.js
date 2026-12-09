@@ -116,9 +116,28 @@ router.patch('/requests/:requestId/decision', requireRoles(...adminRoles), async
         alert.decisionNote = typeof req.body.note === 'string' ? req.body.note.slice(0, 500) : '';
         alert.history.push({ action: decision, actorUserId: req.user._id, note: alert.decisionNote, at: alert.decisionAt });
         await alert.save();
+        // "Display for Training" is a one-step approval + demo activation.
+        // This changes only the organization's HydroOS demo session, never
+        // physical-device state or hardware permissions.
+        let activatedUntil = null;
+        if (decision === 'APPROVED') {
+            const organization = await Organization.findById(organizationId);
+            if (!organization) return res.status(404).json({ success: false, message: 'Organization not found.' });
+            const currentDemo = organization.settings?.tinkercadDemo || {};
+            activatedUntil = new Date(Date.now() + 15000);
+            organization.set('settings.tinkercadDemo', {
+                ...currentDemo.toObject?.() || currentDemo,
+                active: true,
+                activeUntil: activatedUntil,
+                updatedBy: req.user._id,
+                updatedAt: new Date()
+            });
+            await organization.save();
+        }
         const io = req.app.get('io');
         const requesterId = alert.requesterUserId?.toString() || alert.conditionKey.split(':').slice(1).join(':');
-        const payload = { requestId: alert._id, status: decision, approved: decision === 'APPROVED', decisionAt: alert.decisionAt, decisionBy: req.user.id, note: alert.decisionNote };
+        const payload = { requestId: alert._id, status: decision, approved: decision === 'APPROVED', active: decision === 'APPROVED', activeUntil: activatedUntil, decisionAt: alert.decisionAt, decisionBy: req.user.id, note: alert.decisionNote };
+        if (io && decision === 'APPROVED') io.to(room(organizationId)).emit('tinkercad-demo:status', { active: true, activeUntil: activatedUntil, updatedAt: new Date() });
         if (io && requesterId) io.to('user:' + requesterId).emit('tinkercad-demo:request-decision', payload);
         const notification = await Notification.findOneAndUpdate(
             { userId: requesterId, alertId: alert._id },
