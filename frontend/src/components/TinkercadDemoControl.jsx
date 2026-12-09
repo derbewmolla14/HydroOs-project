@@ -88,7 +88,7 @@ export function TinkercadDemoControl({ section = "HydroOS" }) {
     load();
     const timer = window.setInterval(load, 3000);
     const socket = getDashboardSocket();
-    const status = data => setShared(current => ({...current,...data}));
+    const status = data => { setShared(current => ({...current,...data})); if (canControl) setDemoOn(data.active === true); };
     const decision = data => { setApproved(data.approved === true); setRequestStatus(data.status); setRequestPending(false); setRequestMessage(data.status === "APPROVED" ? "Approved — full display unlocked." : "Request dismissed — full display remains locked."); load(); };
     const reading = data => setShared(current => current.active ? ({...current,readings:data.readings || [...(current.readings || []),data.reading].slice(-30)}) : current);
     socket.on("tinkercad-demo:status", status);
