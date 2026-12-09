@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Bell, CheckCheck, RefreshCw } from "lucide-react";
 import { api } from "../api";
 import { AdminLayout } from "../layouts/AdminLayout";
+import { getDashboardSocket } from "../realtime/socket";
 
 export function NotificationsPage() {
   const [data, setData] = useState({ items: [], unread: 0, page: 1, pages: 0 });
@@ -27,6 +28,21 @@ export function NotificationsPage() {
   }
   useEffect(() => {
     load(1);
+    const socket = getDashboardSocket();
+    const refresh = () => load(1);
+    socket.on("notification:new", refresh);
+    socket.on("connect", refresh);
+    const timer = window.setInterval(() => load(), 5000);
+    const onVisible = () => { if (document.visibilityState === "visible") load(); };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisible);
+      socket.off("notification:new", refresh);
+      socket.off("connect", refresh);
+    };
   }, []);
   async function decideTinkercadRequest(notification, decision) {
     const alert = notification.alertId;
