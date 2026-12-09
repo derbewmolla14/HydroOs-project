@@ -121,6 +121,7 @@ export function TinkercadDemoControl({ section = "HydroOS" }) {
     setDemoOn(true);
     setNotice("Tinkercad session launched. HydroOS Demo Simulation is running (generated demo values, not circuit sensor telemetry).");
     setHistory(current => current.length ? current : [makeReading()]);
+    api.patch("/tinkercad-demo/settings", { active: true, url: url.trim() }).catch(error => setNotice(error.response?.data?.message || "Shared demo activation failed."));
   }
 
   function stop() {
@@ -131,6 +132,7 @@ export function TinkercadDemoControl({ section = "HydroOS" }) {
     window.__hydroosTinkercadPopup = null;
     setPopup(null);
     setNotice("Demo simulation stopped. Existing hardware telemetry remains available.");
+    api.patch("/tinkercad-demo/settings", { active: false }).catch(error => setNotice(error.response?.data?.message || "Could not stop shared demo."));
   }
 
   const metricCards = [
@@ -180,6 +182,7 @@ export function TinkercadDemoControl({ section = "HydroOS" }) {
             <button type="button" onClick={stop} disabled={!demoOn && !sessionOpen} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40">Disconnect / Stop Simulation</button>
             <a href={url} target="_blank" rel="noreferrer" className="rounded-lg border border-teal-200 px-4 py-2 text-sm font-semibold text-teal-800">Open link ↗</a>
           </div>
+          <label className="mt-3 flex items-start gap-2 rounded-lg border border-teal-100 bg-teal-50 p-3 text-xs font-semibold text-teal-950"><input type="checkbox" checked={shared.viewerEnabled === true} onChange={event => api.patch("/tinkercad-demo/settings", { viewerEnabled: event.target.checked }).then(({data}) => setShared(current => ({...current, ...data.config}))).catch(error => setNotice(error.response?.data?.message || "Could not update viewer permission."))} /> Allow Operators/Users with individual permission to view the shared live demo (read-only)</label>
           <p className="mt-3 text-xs leading-relaxed text-slate-500">The Tinkercad window and HydroOS demo stream are controlled separately from verified hardware. Browser security does not expose Tinkercad's internal sensor values to this page; these charts use labelled HydroOS-generated demo readings.</p>
           <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
             <div className="flex items-center justify-between gap-2"><strong className="text-sm text-slate-800">Live demo telemetry · {section}</strong><span className={`text-xs font-bold ${demoOn ? "text-emerald-700" : "text-slate-500"}`}>{demoOn ? "UPDATING · 2s" : "STANDBY"}</span></div>
