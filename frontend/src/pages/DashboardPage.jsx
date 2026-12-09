@@ -19,7 +19,6 @@ import { api } from "../api";
 import { getDashboardSocket } from "../realtime/socket";
 import { AdminLayout } from "../layouts/AdminLayout";
 import { StatCard, icons } from "../components/dashboard/DashboardComponents";
-import { TinkercadDemoControl } from "../components/TinkercadDemoControl";
 
 function MetricChart({ points, field, color = "#2c9b82", label }) {
   const values = points
@@ -199,7 +198,6 @@ export function DashboardPage() {
   return (
     <AdminLayout title="Dashboard">
       <section className="dashboard-page monitoring-page">
-        {isOperator && <TinkercadDemoControl section="Operator Dashboard" />}
         {(user?.systemRole || user?.role) === "SUPER_ADMIN" && (
           <section className="owner-actions" aria-label="Owner controls">
             <div>
