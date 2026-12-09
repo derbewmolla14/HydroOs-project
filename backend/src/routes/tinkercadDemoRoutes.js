@@ -2,6 +2,9 @@ import express from 'express';
 import { Organization } from '../models/Organization.js';
 import { authenticate, requireRoles } from '../middleware/auth.js';
 import { recordAudit } from '../services/auditService.js';
+import { Alert } from '../models/Alert.js';
+import { Notification } from '../models/Notification.js';
+import { User } from '../models/User.js';
 
 const router = express.Router();
 router.use(authenticate);
@@ -22,10 +25,36 @@ router.get('/status', async (req, res, next) => {
         if (!req.user.organizationId && req.user.role !== 'SUPER_ADMIN') return res.status(403).json({ success: false, message: 'Organization access required.' });
         const organization = await Organization.findById(req.user.organizationId).select('settings.tinkercadDemo').lean();
         const config = organization?.settings?.tinkercadDemo || {};
-        const hasViewerPermission = req.user.role !== 'OPERATOR' || (req.user.permissions || []).includes('tinkercad:demo:view');
-        const canView = req.user.role !== 'OPERATOR' || (config.viewerEnabled === true && hasViewerPermission);
+        const isAdmin = adminRoles.includes(req.user.role);
+        const hasViewerPermission = (req.user.permissions || []).includes('tinkercad:demo:view');
+        const canView = isAdmin || (config.viewerEnabled === true && hasViewerPermission);
         const active = config.active === true && canView;
         res.json({ success: true, permitted: canView, active, url: canView ? config.url || '' : '', updatedBy: config.updatedBy || null, updatedAt: config.updatedAt || null, readings: active ? config.readings || [] : [] });
+    } catch (error) { next(error); }
+});
+
+router.post('/request-display-all', async (req, res, next) => {
+    try {
+        const organizationId = req.user.organizationId;
+        if (!organizationId) return res.status(403).json({ success: false, message: 'Organization access required.' });
+        const requesterName = [req.user.firstName || req.user.firstname, req.user.lastName || req.user.lastname].filter(Boolean).join(' ') || req.user.username || req.user.email || 'Unknown user';
+        const config = await Organization.findById(organizationId).select('name settings.tinkercadDemo').lean();
+        if (!config) return res.status(404).json({ success: false, message: 'Organization not found.' });
+        const recipients = await User.find({ organizationId, role: { $in: adminRoles }, status: 'active' }).select('_id').lean();
+        if (!recipients.length) return res.status(409).json({ success: false, message: 'No active organization administrator is available.' });
+        const state = config.settings?.tinkercadDemo || {};
+        const alert = await Alert.create({
+            organizationId, category: 'DEVICE', conditionKey: 'TINKERCAD_DISPLAY_REQUEST:' + req.user.id + ':' + Date.now(),
+            severity: 'INFO', status: 'ACTIVE', title: 'Tinkercad display access request',
+            description: requesterName + ' (' + (req.user.username || req.user.email || req.user.id) + ', ' + req.user.role + ') requested all Tinkercad demo information. Organization: ' + (config.name || organizationId) + '. Current shared state: ' + (state.active ? 'ACTIVE' : 'OFF') + '; viewer permission: ' + (state.viewerEnabled ? 'ENABLED' : 'DISABLED') + '. Requested at: ' + new Date().toISOString() + '.'
+        });
+        const notifications = await Notification.insertMany(recipients.map(({ _id }) => ({
+            userId: _id, organizationId, alertId: alert._id, title: 'Tinkercad: request to display all information',
+            message: alert.description, severity: 'INFO'
+        })));
+        const io = req.app.get('io');
+        if (io) for (const notification of notifications) io.to('user:' + notification.userId.toString()).emit('notification:new', notification);
+        res.status(201).json({ success: true, message: 'Request sent to Admin.', requestId: alert._id, createdAt: alert.createdAt });
     } catch (error) { next(error); }
 });
 
