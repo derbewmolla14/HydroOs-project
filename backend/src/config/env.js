@@ -11,10 +11,26 @@ const required = (name) => {
     return value || undefined;
 };
 
+const normalizeOrigin = (raw) => {
+    const value = String(raw || '').trim();
+    if (!value) return null;
+    try {
+        // Vercel's VERCEL_URL may be supplied without a scheme; URL.origin
+        // also removes trailing slashes, paths, query strings, and casing.
+        const candidate = /^https?:\/\//i.test(value) ? value : `https://${value}`;
+        const parsed = new URL(candidate);
+        if (!['http:', 'https:'].includes(parsed.protocol)) return null;
+        return parsed.origin;
+    } catch {
+        return null;
+    }
+};
+
 const parseOrigins = () => {
     const configuredOrigins = [
         process.env.CLIENT_ORIGINS,
         process.env.CLIENT_ORIGIN,
+        process.env.CLIENT_URL,
         process.env.CORS_ORIGIN,
         process.env.FRONTEND_URL,
         process.env.HYDROOS_FRONTEND_URL,
@@ -30,10 +46,7 @@ const parseOrigins = () => {
     ];
 
     return [...new Set([...configuredOrigins, ...defaultOrigins]
-        .map((origin) => {
-            const value = origin.trim().replace(/\/$/, '');
-            return /^https?:\/\//i.test(value) ? value : `https://${value}`;
-        })
+        .map(normalizeOrigin)
         .filter(Boolean))];
 };
 
