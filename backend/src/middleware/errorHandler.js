@@ -12,6 +12,13 @@ export function errorHandler(error, req, res, next) {
         return next(error);
     }
 
+    // A rejected browser origin is an expected security decision, not an
+    // application failure. Return a small JSON 403 without noisy stack logs.
+    if (error.code === 'CORS_ORIGIN_DENIED' || error.message === 'CORS origin is not allowed.') {
+        logger.warn('CORS request rejected', { method: req.method, path: req.originalUrl });
+        return res.status(403).json({ success: false, error: 'CORS origin is not allowed.' });
+    }
+
     logger.error('Unhandled request error', {
         method: req.method,
         path: req.originalUrl,
