@@ -53,25 +53,50 @@ router.post('/request-display-all', async (req, res, next) => {
         // including while the feed is OFF or before the viewer permission is granted.
         // Approval does not grant view permission; the existing Admin-controlled
         // viewerEnabled + per-user permission checks remain authoritative.
-        const conditionKey = 'TINKERCAD_DISPLAY_REQUEST:' + req.user.id;
-        const existing = await Alert.findOne({ organizationId, requesterUserId: req.user._id, conditionKey, status: { $in: activeRequestStatuses } }).lean();
-        if (existing) return res.status(200).json({ success: true, pending: true, message: 'Your request is already pending with the Admin.', requestId: existing._id, createdAt: existing.createdAt });
-        const recipients = await User.find({ status: 'active', $or: [{ organizationId, role: { $in: ['ORGANIZATION_ADMIN', 'SUB_ADMIN'] } }, { role: 'SUPER_ADMIN' }] }).select('_id').lean();
+        const requesterId = req.user._id;
+        const conditionKey = 'TINKERCAD_DISPLAY_REQUEST:' + requesterId.toString();
+        let alert = await Alert.findOne({ organizationId, requesterUserId: requesterId, conditionKey, status: { $in: activeRequestStatuses } });
+        const wasAlreadyPending = Boolean(alert);
+        const recipients = await User.find({
+            status: 'active',
+            $or: [
+                { organizationId, role: { $in: ['ORGANIZATION_ADMIN', 'SUB_ADMIN'] } },
+                { role: 'SUPER_ADMIN' }
+            ]
+        }).select('_id').lean();
         if (!recipients.length) return res.status(409).json({ success: false, message: 'No active organization administrator is available.' });
         const scope = [config.region, config.zone, config.woreda, config.city].filter(Boolean).join(' / ') || 'Not specified';
         const requestedAt = new Date();
-        const alert = await Alert.create({
-            organizationId, requesterUserId: req.user._id, category: 'DEVICE', conditionKey,
-            severity: 'INFO', status: 'ACTIVE', title: 'Tinkercad display access request',
-            description: requesterName + ' (' + (req.user.username || req.user.email || req.user.id) + ', role: ' + req.user.role + ') requested all Tinkercad demo information. Organization: ' + (config.name || organizationId) + '. Region / Zone / Woreda / City: ' + scope + '. Current shared state: ' + (state.active ? 'ACTIVE' : 'OFF') + '; organization viewer permission: ' + (state.viewerEnabled ? 'ENABLED' : 'DISABLED') + '; available shared readings: ' + (state.readings || []).length + '. Requested at: ' + requestedAt.toISOString() + '.'
-        });
-        const notifications = await Notification.insertMany(recipients.map(({ _id }) => ({
-            userId: _id, organizationId, alertId: alert._id, title: 'Tinkercad: request to display all information',
-            message: alert.description, severity: 'INFO'
-        })));
+        if (!alert) {
+            alert = await Alert.create({
+                organizationId, requesterUserId: requesterId, category: 'DEVICE', conditionKey,
+                severity: 'INFO', status: 'ACTIVE', title: 'Tinkercad display access request',
+                description: requesterName + ' (' + (req.user.username || req.user.email || requesterId.toString()) + ', role: ' + req.user.role + ') requested all Tinkercad demo information. Organization: ' + (config.name || organizationId) + '. Region / Zone / Woreda / City: ' + scope + '. Current shared state: ' + (state.active ? 'ACTIVE' : 'OFF') + '; organization viewer permission: ' + (state.viewerEnabled ? 'ENABLED' : 'DISABLED') + '; available shared readings: ' + (state.readings || []).length + '. Requested at: ' + requestedAt.toISOString() + '.'
+            });
+        }
+        // Repair notifications on every retry. A previous attempt may have saved the
+        // Alert but failed before creating or emitting all recipient notifications.
+        await Notification.bulkWrite(recipients.map(({ _id }) => ({
+            updateOne: {
+                filter: { userId: _id, alertId: alert._id },
+                update: {
+                    $set: {
+                        organizationId, title: 'Tinkercad: request to display all information',
+                        message: alert.description, severity: 'INFO', readAt: null
+                    },
+                    $setOnInsert: { createdAt: alert.createdAt || requestedAt }
+                },
+                upsert: true
+            }
+        })), { ordered: false });
+        const notifications = await Notification.find({ alertId: alert._id, userId: { $in: recipients.map(({ _id }) => _id) } }).populate('alertId').lean();
         const io = req.app.get('io');
         if (io) for (const notification of notifications) io.to('user:' + notification.userId.toString()).emit('notification:new', notification);
-        res.status(201).json({ success: true, message: 'Request sent to Admin.', requestId: alert._id, createdAt: alert.createdAt });
+        res.status(wasAlreadyPending ? 200 : 201).json({
+            success: true, pending: true,
+            message: wasAlreadyPending ? 'Your request is still pending. The Admin notification has been refreshed.' : 'Request sent to Admin.',
+            requestId: alert._id, createdAt: alert.createdAt
+        });
     } catch (error) { next(error); }
 });
 
