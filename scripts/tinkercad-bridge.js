@@ -55,7 +55,8 @@ async function readLatestFromTinkercad(browser) {
   const pages = browser.contexts().flatMap((context) => context.pages())
     .filter((page) => {
       try {
-        return new URL(page.url()).hostname.endsWith('tinkercad.com');
+        const hostname = new URL(page.url()).hostname;
+        return hostname === 'tinkercad.com' || hostname.endsWith('.tinkercad.com');
       } catch {
         return false;
       }
